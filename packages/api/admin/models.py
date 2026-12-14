@@ -67,6 +67,8 @@ SESSIONS_REVOKED_BY_ADMIN = "sessions_revoked_by_admin"
 ADMIN_FILE_DOWNLOADED = "admin_file_downloaded"
 ADMIN_FILE_DELETED = "admin_file_deleted"
 ADMIN_FILES_ARCHIVED = "admin_files_archived"
+# Владелец остановил чужое задание из админки.
+ADMIN_JOB_CANCELLED = "admin_job_cancelled"
 
 
 class SecurityEvent(Base):

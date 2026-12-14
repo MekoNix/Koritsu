@@ -37,6 +37,7 @@ import {
   userFileUrl,
   userFilesArchiveUrl,
 } from './api'
+import { JobsPanel } from './JobsPanel'
 import { userStatus } from './table'
 import type { AdminFile, AdminUserDetail } from './types'
 import { LlmSpendCard, UserDialog } from './UserDialog'
@@ -325,31 +326,7 @@ function UserView({ data, onChanged }: { data: AdminUserDetail; onChanged: () =>
 
       <FilesCard userId={user.id} disabled={стёрт} />
 
-      <Card title={t('admin.userPage.jobs')}>
-        {data.jobs.length === 0 ? (
-          <Empty />
-        ) : (
-          <Table
-            head={[
-              t('admin.userPage.col.created'),
-              t('admin.userPage.col.kind'),
-              t('admin.userPage.col.state'),
-              t('admin.userPage.col.units'),
-            ]}
-          >
-            {data.jobs.map((j) => (
-              <tr key={j.id}>
-                <td className={`${TD} whitespace-nowrap`}>{formatMoment(j.created_at)}</td>
-                <td className={`${TD} font-mono text-xs`}>{j.kind}</td>
-                <td className={`${TD} font-mono text-xs`}>{j.status}</td>
-                <td className={`${TD} text-right font-mono text-xs`}>
-                  {formatUnits(j.spent_units)}
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+      <JobsPanel userId={user.id} title={t('admin.userPage.jobs')} />
 
       <UserDialog
         user={editing ? user : null}

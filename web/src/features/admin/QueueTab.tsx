@@ -1,5 +1,6 @@
 /**
- * QueueTab — состояние очереди: сколько чего ждёт, слоты, живые воркеры.
+ * QueueTab — состояние очереди: сколько чего ждёт, слоты, живые воркеры, и
+ * сами задания всех людей любых состояний (`JobsPanel`).
  *
  * Считается по всей таблице заданий, а не по своим: это страница
  * администратора, и вопрос на ней — «жива ли машина», а не «что с моим
@@ -13,6 +14,7 @@ import { useT } from '@/i18n'
 import { Card, Chip, EmptyState, ErrorState, Row, SkeletonLines } from '@/ui'
 
 import { QUEUE_REFETCH_MS, useAdminQueue } from './api'
+import { JobsPanel } from './JobsPanel'
 
 const TH =
   'whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
@@ -62,6 +64,8 @@ export function QueueTab() {
           </Row>
         </div>
       </Card>
+
+      <JobsPanel />
 
       <Card title={t('admin.queue.byKind')}>
         {kinds.length === 0 ? (

@@ -73,6 +73,7 @@ import { useDeleteKadaiRun } from '@/features/kadai/data'
 import { WorkspaceCaption } from '@/features/workspace/WorkspaceCaption'
 
 import { ReportThumb } from './ReportThumb'
+import { NewStudioReportDialog, OpenInStudioButton } from './StudioLaunch'
 import { useCreateProjectReport, useDeleteProjectReport, useWorkspaceReports } from './data'
 import type { WorkspaceReport } from './types'
 
@@ -118,6 +119,7 @@ export function ReportsHomePage() {
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [fromTask, setFromTask] = useState(false)
+  const [inStudio, setInStudio] = useState(false)
   const [toDelete, setToDelete] = useState<WorkspaceReport | null>(null)
 
   const canEdit = canEditWorkspace(workspace.data?.role)
@@ -190,6 +192,12 @@ export function ReportsHomePage() {
             <Link to="/projects">{t('reports.home.toProjects')}</Link>
           </Button>
           {кнопка_из_задания}
+          {canEdit && (
+            <Button variant="secondary" onClick={() => setInStudio(true)}>
+              <Icon name="cards" size={16} />
+              {t('studioLaunch.new')}
+            </Button>
+          )}
           {кнопка_создания}
         </div>
       </header>
@@ -262,6 +270,12 @@ export function ReportsHomePage() {
         projects={projects.data ?? []}
         preferred={работа || последняя_работа(reports.data)}
         onCreated={(projectId, reportId) => navigate(`/reports/${projectId}/${reportId}`)}
+      />
+
+      <NewStudioReportDialog
+        open={inStudio}
+        onOpenChange={setInStudio}
+        preferred={работа || последняя_работа(reports.data)}
       />
 
       <FromTaskDialog
@@ -436,6 +450,13 @@ function ReportCard({
           </span>
         )}
         <span className="text-xs text-muted">{formatWhen(report.created_at)}</span>
+        {/* Студия — у отчёта по бланку: у отчёта из задания документа из
+            блоков нет, и открывать в ней нечего. */}
+        {!живой && (
+          <div className="mt-auto pt-s2">
+            <OpenInStudioButton projectId={projectId} runId={report.id} name={имя} />
+          </div>
+        )}
       </div>
       {canEdit && (
         <Button
