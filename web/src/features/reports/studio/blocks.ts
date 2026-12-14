@@ -48,8 +48,15 @@ export type BlockOp =
   | { op: 'delete'; block_id: string }
   | { op: 'move'; block_id: string; after?: string | null }
 
-/** Фокус чата: блок, который человек просит переписать агентом. */
-export type BlockFocus = { tagKey: string; blockId: string; text: string }
+/** Один блок в фокусе чата. */
+export type BlockRef = { tagKey: string; blockId: string; text: string }
+
+/**
+ * Фокус чата: блок, который человек просит переписать агентом. Выделено
+ * несколько — первый лежит в полях верхнего уровня (как раньше), а все по
+ * порядку документа — в `blocks`.
+ */
+export type BlockFocus = BlockRef & { blocks?: BlockRef[] }
 
 // Маршруты, которых ещё нет в `schema.d.ts`: тот же клиент без проверки путей.
 type FetchResult = { data?: unknown; error?: unknown; response: Response }

@@ -84,6 +84,29 @@ function normalizeBase(raw: string | undefined): string {
  */
 const obfuscate = process.env.KORITSU_OBFUSCATE !== '0'
 
+/**
+ * Обфускатор, который не трогает кусок pdf.js.
+ *
+ * pdf.js — чужой открытый код (Apache-2.0): прятать в нём нечего, а мегабайт
+ * его кода обфускатор переваривал бы дольше всей остальной сборки и раздул бы
+ * вдвое. Плюс риск: строки pdf.js — это в том числе имена операций рабочего
+ * потока, и ломать их ради «защиты» библиотеки нет смысла. Рабочий поток
+ * pdf.js (`pdf.worker.min.mjs`) — не кусок, а файл-ассет: обфускатор его и
+ * так не видит.
+ */
+function obfuscatorExceptPdfjs(options: Parameters<typeof obfuscator>[0]) {
+  const plugin = obfuscator(options)
+  const render = plugin.renderChunk
+  if (typeof render !== 'function') return plugin
+  return {
+    ...plugin,
+    renderChunk(this: unknown, code: string, chunk: { name: string }, ...rest: unknown[]) {
+      if (chunk.name === 'pdfjs') return null
+      return (render as (...a: unknown[]) => unknown).call(this, code, chunk, ...rest)
+    },
+  } as typeof plugin
+}
+
 export default defineConfig(({ mode }) => ({
   base: basePath,
   plugins: [
@@ -92,7 +115,7 @@ export default defineConfig(({ mode }) => ({
     // `vite build --mode development` — законный способ собрать читаемое.
     ...(mode === 'production' && obfuscate
       ? [
-          obfuscator({
+          obfuscatorExceptPdfjs({
             // `global: true` — обфусцировать готовые куски сборки, а не каждый
             // исходный модуль по отдельности. Так под нож попадает и то, что
             // приехало из библиотек, и делается это десяток раз (по куску), а
@@ -177,6 +200,13 @@ export default defineConfig(({ mode }) => ({
     sourcemap: mode !== 'production',
     rollupOptions: {
       output: {
+        // Рабочий поток pdf.js приезжает файлом `.mjs`; на сервере у такого
+        // расширения тип бывает не JavaScript, а `<script type="module">` и
+        // `new Worker(..., {type: 'module'})` строги к типу. Поэтому `.js`.
+        assetFileNames: (asset) =>
+          (asset.names?.[0] ?? '').endsWith('.mjs')
+            ? 'assets/[name]-[hash].js'
+            : 'assets/[name]-[hash][extname]',
         /**
          * Ручное деление на куски.
          *
@@ -198,6 +228,8 @@ export default defineConfig(({ mode }) => ({
           if (/[\\/]node_modules[\\/](@codemirror|@lezer|codemirror)[\\/]/.test(id)) {
             return 'codemirror'
           }
+          // pdf.js — только студии отчёта, лениво, и без обфускации (см. выше).
+          if (/[\\/]node_modules[\\/]pdfjs-dist[\\/]/.test(id)) return 'pdfjs'
           if (/[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/.test(id)) {
             return 'react'
           }

@@ -8,6 +8,10 @@
  * фокусом в чат слева), «Править» (поле Markdown на месте блока), «Удалить» и
  * «Вставить ниже» (текст или картинка). Каждая правка — новая версия всего
  * значения тега (`blocks.ts`), поэтому любую можно вернуть историей тега.
+ *
+ * Панель (`BlockActions`) и поля правки (`Editor`, `InsertBelow`) те же и у
+ * блоков поверх PDF (`PdfStudioView`). Щелчок по блоку выделяет его
+ * (`selection.ts`); выделение общее с видом PDF.
  */
 import { Fragment, useState, type ReactNode } from 'react'
 
@@ -17,6 +21,8 @@ import { Button, Icon, Textarea } from '@/ui'
 
 import { ImageBlock, InsertImageButton } from './ImageBlock'
 import { imageMarkdown, type Block, type BlockOp, type BlockTag } from './blocks'
+import { blockKey } from './pdfMatch'
+import { isPlainClick, selectMods, type SelectMods } from './selection'
 import {
   parseCode,
   parseFormula,
@@ -256,7 +262,7 @@ export function BlockView({
 
 // ── правка ──────────────────────────────────────────────────────────────────
 
-function Editor({
+export function Editor({
   initial,
   busy,
   onSave,
@@ -308,6 +314,75 @@ function Editor({
 
 type Mode = { kind: 'view' } | { kind: 'edit' } | { kind: 'insert' }
 
+/**
+ * Панель действий над блоком: та же у документа блоками и у блока поверх PDF.
+ * Без подтверждения удаления: удаление — новая версия тега, и прежняя
+ * возвращается историей тега на экране отчёта.
+ */
+export function BlockActions({
+  busy,
+  className,
+  onRewrite,
+  onEdit,
+  onInsert,
+  onDelete,
+}: {
+  busy: boolean
+  className?: string
+  onRewrite: () => void
+  onEdit: () => void
+  onInsert: () => void
+  onDelete: () => void
+}) {
+  const t = useT()
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('studio.block.toolbar')}
+      className={cn(
+        'flex gap-0.5 rounded-md border border-line bg-surface p-0.5 shadow-sm',
+        className,
+      )}
+    >
+      <Button size="sm" variant="ghost" onClick={onRewrite} title={t('studio.block.rewrite')}>
+        <Icon name="agent" size={14} />
+        <span className="hidden xl:inline">{t('studio.block.rewrite')}</span>
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        aria-label={t('studio.block.edit')}
+        title={t('studio.block.edit')}
+        onClick={onEdit}
+      >
+        <Icon name="edit" size={14} />
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        aria-label={t('studio.block.insert')}
+        title={t('studio.block.insert')}
+        onClick={onInsert}
+      >
+        <Icon name="plus" size={14} />
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        aria-label={t('studio.block.delete')}
+        title={t('studio.block.delete')}
+        disabled={busy}
+        onClick={onDelete}
+      >
+        <Icon name="trash" size={14} />
+      </Button>
+    </div>
+  )
+}
+
 function BlockRow({
   block,
   tagKey,
@@ -315,6 +390,8 @@ function BlockRow({
   canEdit,
   busy,
   focused,
+  selected,
+  onSelect,
   onRewrite,
   onOp,
 }: {
@@ -324,10 +401,11 @@ function BlockRow({
   canEdit: boolean
   busy: boolean
   focused: boolean
+  selected: boolean
+  onSelect?: (key: string, mods: SelectMods) => void
   onRewrite: (block: Block) => void
   onOp: (tagKey: string, op: BlockOp) => Promise<unknown>
 }) {
-  const t = useT()
   const [mode, setMode] = useState<Mode>({ kind: 'view' })
   const run = (op: BlockOp) =>
     onOp(tagKey, op)
@@ -335,7 +413,7 @@ function BlockRow({
       .catch(() => undefined)
 
   return (
-    <div data-block-id={block.id}>
+    <div data-block-id={block.id} data-select-key={blockKey(tagKey, block.id)}>
       {mode.kind === 'edit' ? (
         <Editor
           initial={block.text}
@@ -348,8 +426,14 @@ function BlockRow({
           className={cn(
             'group relative -mx-s2 rounded-md px-s2 py-0.5 transition-colors',
             canEdit && 'hover:bg-surface-2',
+            selected && 'bg-accent-bg ring-1 ring-accent',
             focused && 'bg-agent-bg ring-1 ring-agent',
           )}
+          onClick={(e) => {
+            if (onSelect && isPlainClick(e.target) && !window.getSelection()?.toString()) {
+              onSelect(blockKey(tagKey, block.id), selectMods(e))
+            }
+          }}
         >
           <BlockView
             block={block}
@@ -359,54 +443,14 @@ function BlockRow({
             onImageDelete={() => void run({ op: 'delete', block_id: block.id })}
           />
           {canEdit && (
-            <div
-              role="toolbar"
-              aria-label={t('studio.block.toolbar')}
-              className="absolute -top-3 right-1 z-10 flex gap-0.5 rounded-md border border-line bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
-            >
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onRewrite(block)}
-                title={t('studio.block.rewrite')}
-              >
-                <Icon name="agent" size={14} />
-                <span className="hidden xl:inline">{t('studio.block.rewrite')}</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                aria-label={t('studio.block.edit')}
-                title={t('studio.block.edit')}
-                onClick={() => setMode({ kind: 'edit' })}
-              >
-                <Icon name="edit" size={14} />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                aria-label={t('studio.block.insert')}
-                title={t('studio.block.insert')}
-                onClick={() => setMode({ kind: 'insert' })}
-              >
-                <Icon name="plus" size={14} />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                aria-label={t('studio.block.delete')}
-                title={t('studio.block.delete')}
-                disabled={busy}
-                // Без подтверждения: удаление — новая версия тега, и прежняя
-                // возвращается историей тега на экране отчёта.
-                onClick={() => void run({ op: 'delete', block_id: block.id })}
-              >
-                <Icon name="trash" size={14} />
-              </Button>
-            </div>
+            <BlockActions
+              busy={busy}
+              className="absolute -top-3 right-1 z-10 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100"
+              onRewrite={() => onRewrite(block)}
+              onEdit={() => setMode({ kind: 'edit' })}
+              onInsert={() => setMode({ kind: 'insert' })}
+              onDelete={() => void run({ op: 'delete', block_id: block.id })}
+            />
           )}
         </div>
       )}
@@ -422,7 +466,7 @@ function BlockRow({
   )
 }
 
-function InsertBelow({
+export function InsertBelow({
   projectId,
   busy,
   onInsert,
@@ -459,6 +503,8 @@ export function BlockPreview({
   busy,
   focusId,
   showLabel,
+  selected,
+  onSelect,
   onRewrite,
   onOp,
 }: {
@@ -468,6 +514,9 @@ export function BlockPreview({
   busy: boolean
   focusId?: string | null
   showLabel?: boolean
+  /** Выделенные блоки отчёта (`blockKey`); выделение общее с видом PDF. */
+  selected?: ReadonlySet<string>
+  onSelect?: (key: string, mods: SelectMods) => void
   onRewrite: (tagKey: string, block: Block) => void
   onOp: (tagKey: string, op: BlockOp) => Promise<unknown>
 }) {
@@ -493,6 +542,8 @@ export function BlockPreview({
           canEdit={canEdit}
           busy={busy}
           focused={focusId === b.id}
+          selected={selected?.has(blockKey(tag.key, b.id)) ?? false}
+          onSelect={onSelect}
           onRewrite={(block) => onRewrite(tag.key, block)}
           onOp={onOp}
         />

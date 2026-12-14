@@ -48,6 +48,7 @@
     "iink-ts": "4.1.0",
     "mathlive": "0.110.0",
     "openapi-fetch": "^0.13.4",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.54.0",
