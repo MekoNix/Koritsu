@@ -68,8 +68,10 @@ tools — инструменты агента (уровень 3) поверх т
 from __future__ import annotations
 
 import json
+import re
 
 import hokoku
+import hokoku.images                 # растеризация схем для insert_image
 import llm
 import materials
 import zuhyo
@@ -77,6 +79,11 @@ import zuhyo
 from . import blocks as blocks_mod, build as build_mod, diagrams, fill as fill_mod, \
     schema as schema_mod
 from .errors import OrchestratorError, hint
+
+# `![подпись](asset:<id>)` — картинка проекта в markdown (hokoku.markdown.ASSET_PREFIX)
+IMAGE_PREFIX = "asset:"
+_PNG = b"\x89PNG\r\n\x1a\n"
+_JPEG = b"\xff\xd8\xff"
 
 # Сколько знаков содержимого отдаётся за один `read_material`. Потолок нужен не ради
 # денег, а ради работоспособности: материал на сотни килобайт, отданный целиком,
@@ -289,6 +296,25 @@ def block_tools() -> list[llm.Tool]:
                  schema=_obj({"key": key, "block_id": _BLOCK_ID},
                              required=["key", "block_id"]),
                  description="Удалить один блок тега Markdown. Ответ — новый список блоков."),
+        llm.Tool(name="insert_image", description=(
+            "Вставить картинку в текст тега типа markdown отдельным абзацем "
+            "`![подпись](asset:<id>){width=N}` — в документе это рисунок с "
+            "подписью «Рисунок N — подпись». artifact — идентификатор "
+            "картинки проекта (загруженной человеком) или результата "
+            "make_chart / make_flowchart / make_class_diagram / "
+            "make_object_diagram (схема будет растеризована, многолистовая — "
+            "по картинке на лист). after — кусок текста абзаца, после "
+            "которого вставить; без него — в конец. width — ширина в процентах "
+            "ширины текста (10–100, по умолчанию 80). Значение проходит ту же "
+            "проверку, что set_tag."),
+            schema=_obj({
+                "key": {"type": "string"},
+                "artifact": _ARTIFACT,
+                "caption": {"type": ["string", "null"]},
+                "width": {"type": ["integer", "null"], "minimum": 10, "maximum": 100},
+                "after": {"type": ["string", "null"],
+                          "description": "кусок текста абзаца, после которого вставить"}},
+                required=["key", "artifact"])),
     ]
 
 
@@ -403,7 +429,7 @@ MATERIAL_TOOLS = ("list_materials", "read_material", "make_flowchart",
 
 BLOCK_TOOLS = ("read_blocks", "edit_block", "insert_block", "delete_block")
 
-TOOL_NAMES = MATERIAL_TOOLS + ("set_tag", "preview") + BLOCK_TOOLS
+TOOL_NAMES = MATERIAL_TOOLS + ("set_tag", "preview", "insert_image") + BLOCK_TOOLS
 
 
 class ToolError(Exception):
@@ -530,6 +556,7 @@ class ToolBox:
             "edit_block": self._edit_block,
             "insert_block": self._insert_block,
             "delete_block": self._delete_block,
+            "insert_image": self._insert_image,
         }
 
     def контекст(self) -> set | None:
@@ -672,6 +699,10 @@ class ToolBox:
             if self.propose:
                 return f"предложена правка тега «{ключ}»: {слово}"
             return f"{слово} в теге «{ключ}»"
+        if call.name == "insert_image":
+            ключ = payload.get("key") or self._args.get("key") or "?"
+            return (f"предложена картинка в теге «{ключ}»" if self.propose
+                    else f"вставлена картинка в тег «{ключ}»")
         return f"позван инструмент {call.name}"
 
     def _step(self, step: dict) -> None:
@@ -991,6 +1022,68 @@ class ToolBox:
         key, value = self._markdown_of(args)
         return self._block_write(key, value, "delete",
                                  block_id=str(args.get("block_id") or ""))
+
+    def _insert_image(self, args: dict) -> dict:
+        """Картинка абзацем в markdown-значение тега — через `_set_tag`.
+
+        Своего пути записи нет: новое значение целиком уходит в `_set_tag`, то
+        есть через ту же проверку и тот же режим предложений. Схема draw.io в
+        DOCX картинкой не вставляется, поэтому растеризуется здесь, и в текст
+        ложится уже PNG-артефакт (по одному на лист).
+        """
+        key = hokoku.wire.norm_key(str(args.get("key") or ""))
+        art = str(args.get("artifact") or "").strip()
+        if art.startswith(IMAGE_PREFIX):
+            art = art[len(IMAGE_PREFIX):]
+        try:
+            data = self.project.resolve_artifact(art)
+        except OrchestratorError:
+            raise ToolError("unknown_artifact", f"артефакта {art!r} в проекте нет") from None
+        if data.startswith(_PNG) or data.startswith(_JPEG):
+            ids = [art]
+        elif data.lstrip()[:200].startswith((b"<mxfile", b"<?xml")) and b"<mxfile" in data[:4096]:
+            xml = data.decode("utf-8", "replace")
+            total = hokoku.images.count_pages(xml)
+            ids = [self.project.put_artifact(
+                       hokoku.images.drawio_to_png(xml, page=p if total > 1 else None),
+                       name="схема")
+                   for p in range(1, total + 1)]
+        else:
+            raise ToolError("not_an_image",
+                            f"артефакт {art!r} — не картинка (нужен PNG, JPEG или схема draw.io)")
+        caption = " ".join(str(args.get("caption") or "").replace("]", ")").split())
+        try:
+            width = max(10, min(100, int(args.get("width") or 80)))
+        except (TypeError, ValueError):
+            width = 80
+        pieces = []
+        for i, aid in enumerate(ids):
+            cap = caption if len(ids) == 1 or not caption else f"{caption} (лист {i + 1})"
+            pieces.append(f"![{cap}]({IMAGE_PREFIX}{aid}){{width={width}}}")
+        current = (self.proposals.get(key) or {}).get("value") if self.propose else None
+        if current is None:
+            current = self.project.values(keys=[key]).get(key)
+        if isinstance(current, dict):
+            if current.get("type") not in ("markdown", "text"):
+                raise ToolError("bad_value", f"тег {key!r} — не markdown: картинку в него не вставить")
+            text = str(current.get("text") or "")
+        else:
+            text = str(current or "")
+        paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()] if text.strip() else []
+        after = " ".join(str(args.get("after") or "").split())
+        at = len(paras)
+        if after:
+            for i, p in enumerate(paras):
+                if after in " ".join(p.split()):
+                    at = i + 1
+                    break
+            else:
+                raise ToolError("not_found", f"абзаца с текстом {after!r} в теге {key!r} нет")
+        paras[at:at] = pieces
+        answer = self._set_tag({"key": key,
+                                "value": {"type": "markdown", "text": "\n\n".join(paras) + "\n"}})
+        answer["images"] = [f"{IMAGE_PREFIX}{aid}" for aid in ids]
+        return answer
 
     def _preview(self, args: dict) -> dict:
         """Состояние отчёта цифрами: заполнено, не заполнено, замечания.

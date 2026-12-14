@@ -38,8 +38,9 @@ DXA_PER_CM = 567
 class _Ctx:
     def __init__(self, doc, result: RenderResult, style: dict, images_dir: str | None,
                  strict_paths: bool, on_error: str = "raise",
-                 drawio_timeout: float | None = None):
+                 drawio_timeout: float | None = None, resolve_asset=None):
         self.doc = doc
+        self.resolve_asset = resolve_asset
         self.result = result
         self.style = style
         self.numbering = ops.Numbering(doc)
@@ -58,7 +59,7 @@ def render(template, values: dict, output=None, *,
            images_dir: str | None = None, style: dict | None = None,
            strict_paths: bool = False, figure_caption: str | None = None,
            table_caption: str | None = None, on_error: str = "raise",
-           drawio_timeout: float | None = None) -> RenderResult:
+           drawio_timeout: float | None = None, resolve_asset=None) -> RenderResult:
     """
     template  — путь / bytes / Document (переданный Document не меняется — рендерится копия);
     values    — {ключ: str | int | float | bool | Text | Markdown | Code | Image | Table | Blocks};
@@ -69,6 +70,8 @@ def render(template, values: dict, output=None, *,
     style — перегрузки styles.yaml, например {"captions": {"figure": "Рисунок {n} – {caption}"}}.
     on_error — "raise" (по умолчанию: первая же битая картинка прерывает рендер) или "skip"
     (собрать что можно; каждая беда — записью {key, message} в RenderResult.errors).
+    resolve_asset — `(id) -> bytes` для `![…](asset:<id>)` в Markdown: картинки из
+    хранилища проекта (без него такая картинка — ошибка этого значения).
     drawio_timeout — секунды на один запуск drawio CLI (None — умолчание images.drawio_to_png,
     120 с); серверу нужен свой, короче.
     """
@@ -95,7 +98,8 @@ def render(template, values: dict, output=None, *,
         pass
     values = {norm_key(str(k)): v for k, v in values.items()}
     result = RenderResult(output=output if isinstance(output, str) else None)
-    ctx = _Ctx(doc, result, st, images_dir, strict_paths, on_error, drawio_timeout)
+    ctx = _Ctx(doc, result, st, images_dir, strict_paths, on_error, drawio_timeout,
+               resolve_asset)
     hot = marked_paragraphs(doc)
     for loc in iter_paragraphs(doc):
         if loc.paragraph._p not in hot:
@@ -552,8 +556,13 @@ def _emit_markdown(ctx, blocks, ref, para, ppr, base_rpr, loc, images_dir):
             ops.style_hr(p)
             ref = p
         elif isinstance(b, md.ImgBlock):
-            src = _resolve_image(b.src, images_dir)
-            ref = _emit_image(ctx, Image(src, caption=b.caption or None, width_cm=b.width_cm,
+            src = (_resolve_asset(ctx, b.src) if b.src.startswith(md.ASSET_PREFIX)
+                   else _resolve_image(b.src, images_dir))
+            width_cm = b.width_cm
+            if b.width_pct is not None:
+                max_w = _cell_width_cm(loc, ctx) if loc.in_table else ctx.page_w
+                width_cm = max(1.0, max_w * b.width_pct / 100.0)
+            ref = _emit_image(ctx, Image(src, caption=b.caption or None, width_cm=width_cm,
                                          align=b.align or "center"), ref, para, ppr, loc)
         elif isinstance(b, md.TableBlock):
             ref = _emit_table(ctx, b.rows, b.header, None, b.align, ref, para, ppr, base_rpr, loc)
@@ -623,6 +632,26 @@ def _emit_code(ctx: _Ctx, c: Code, ref, ppr, loc: ParaLoc | None = None):
         highlight=cs["highlight"] if c.highlight is None else c.highlight,
         line_numbers=cs["line_numbers"] if c.line_numbers is None else c.line_numbers,
         style_name=cs["style"])
+
+
+def _resolve_asset(ctx: _Ctx, src: str) -> bytes:
+    """`asset:<id>` → байты картинки из хранилища проекта (тем же `resolve_artifact`,
+    что и шаблон: с потолками на байты, а не мимо них)."""
+    from .wire import ARTIFACT_RE
+    art_id = src[len(md.ASSET_PREFIX):]
+    if not ARTIFACT_RE.match(art_id) or ".." in art_id:
+        raise HokokuError(f"картинка {src!r}: не идентификатор")
+    if ctx.resolve_asset is None:
+        raise HokokuError(f"картинка {src!r}: хранилище проекта недоступно")
+    try:
+        data = ctx.resolve_asset(art_id)
+    except HokokuError:
+        raise
+    except Exception as e:                                     # noqa: BLE001
+        raise HokokuError(f"картинка {src!r} не найдена: {e}")
+    if not isinstance(data, (bytes, bytearray)):
+        raise HokokuError(f"картинка {src!r} не найдена")
+    return bytes(data)
 
 
 def _resolve_image(src: str, images_dir: str | None) -> str:
