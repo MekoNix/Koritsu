@@ -728,6 +728,7 @@ def удалить_файл(user_id: str, request: Request, s: SessionDep,
     человек = users.человек(s, user_id)
     полный, отн = users.путь_файла(request.app.state.settings, человек, path)
     os.unlink(полный)
+    users.снести_спутники(полный, отн)
     _в_оба(request, ADMIN_FILE_DELETED, user=человек.id, by=admin_user.id,
            path=отн)
     return Response(status_code=204)

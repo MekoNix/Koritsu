@@ -100,6 +100,7 @@ def собрать(ctx) -> dict:
                               запуск=ctx.report)
     if превью:
         ctx.emit({"kind": "artifact", "output": "preview", "artifact": превью})
+    убрать_старые(ctx, проект, set(артефакты.values()) | ({превью} if превью else set()))
     ctx.progress(1, 1, note="build")
 
     return {"ok": bool(итог.get("ok")), "artifacts": артефакты,
@@ -107,6 +108,29 @@ def собрать(ctx) -> dict:
             "problems": len(итог.get("problems") or ()),
             "errors": list(отчёт.get("errors") or ()),
             "unfilled": list(отчёт.get("unfilled") or ())}
+
+
+def убрать_старые(ctx, проект, текущие: set[str]) -> None:
+    """Оставить у этого отчёта последние сборки (`runs/retention.py`).
+
+    Беда уборки сборку не срывает: документ уже собран, а лишний файл на томе —
+    не повод отдать человеку ошибку вместо отчёта.
+    """
+    from ..retention import убрать_старые_сборки               # noqa: PLC0415
+
+    if not ctx.job.project_id:
+        return
+    try:
+        with ctx.session_scope() as s:
+            снесено = убрать_старые_сборки(
+                s, project_id=ctx.job.project_id, каталог=проект.path,
+                чей=ctx.report or ctx.solution, текущее_задание=ctx.job_id,
+                текущие=текущие)
+        if снесено:
+            беды.info("сборка %s: убраны артефакты старых сборок: %d",
+                      ctx.job_id, len(снесено))
+    except Exception:                                        # noqa: BLE001
+        беды.exception("сборка %s: старые сборки не убрались", ctx.job_id)
 
 
 def имя_документа(ctx) -> str:

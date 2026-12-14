@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatCost, formatDuration, jobUserLabel, kindLabel, statusLabel, statusTone } from './jobs'
+import {
+  formatCost,
+  formatDuration,
+  jobUserLabel,
+  kindLabel,
+  statusLabel,
+  statusTone,
+} from './jobs'
 
 describe('jobs', () => {
   it('называет виды и состояния по-человечески', () => {
@@ -20,7 +27,9 @@ describe('jobs', () => {
     expect(formatCost(1.5)).toBe('$1.50')
   })
   it('кто: ник, почта, id', () => {
-    expect(jobUserLabel({ user: { id: 'abcdef1234', email: null, nickname: null } })).toBe('abcdef12')
+    expect(jobUserLabel({ user: { id: 'abcdef1234', email: null, nickname: null } })).toBe(
+      'abcdef12',
+    )
     expect(jobUserLabel({ user: { id: 'x', email: 'a@b', nickname: null } })).toBe('a@b')
   })
 })

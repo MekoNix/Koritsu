@@ -18,11 +18,7 @@ import { Button, Dialog, Icon, Input, Select, useToast, type ButtonProps } from 
 import { canEditWorkspace, useCreateProject, useProjects } from '@/features/projects/data'
 
 import { useCreateProjectReport } from './data'
-
-/** Адрес студии отчёта. */
-export function studioHref(projectId: string, runId: string): string {
-  return `/reports/${encodeURIComponent(projectId)}/${encodeURIComponent(runId)}/studio`
-}
+import { studioHref } from './studioHref'
 
 /** Ссылка-кнопка «Открыть в студии». */
 export function OpenInStudioButton({

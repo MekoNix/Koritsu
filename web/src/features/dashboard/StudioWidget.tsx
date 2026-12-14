@@ -83,7 +83,10 @@ export function StudioWidget() {
             const имя =
               r.name || runTitle(t, { module: 'reports', name: r.name, n: r.n }, r.project_name)
             return (
-              <li key={r.id} className="flex min-w-0 items-center gap-s3 px-s4 py-s2 hover:bg-surface-2">
+              <li
+                key={r.id}
+                className="flex min-w-0 items-center gap-s3 px-s4 py-s2 hover:bg-surface-2"
+              >
                 <Icon name="file" className="shrink-0 text-muted" />
                 <Link
                   to={`/reports/${encodeURIComponent(r.project_id)}/${encodeURIComponent(r.id)}`}

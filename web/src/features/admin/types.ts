@@ -300,6 +300,19 @@ export type AdminFile = {
   modified_at: string
   project_id: string | null
   project_name: string | null
+  /** Что внутри артефакта по первым байтам: `docx`, `pdf`, `png`, … */
+  content_type?: string | null
+  /** Какая сборка положила артефакт (по строкам заданий `build`). */
+  build?: AdminFileBuild | null
+}
+
+export type AdminFileBuild = {
+  job_id: string
+  report_id: string | null
+  report_name: string | null
+  report_n: number | null
+  built_at: string | null
+  role: 'docx' | 'pdf' | 'preview' | string
 }
 
 /** Тело `GET /api/admin/users/{user_id}/files`. */
@@ -363,7 +376,12 @@ export type AdminJobsPage = {
   kinds: string[]
 }
 
-export type AdminJobEvent = { seq: number; kind: string; data: Record<string, unknown>; at: string | null }
+export type AdminJobEvent = {
+  seq: number
+  kind: string
+  data: Record<string, unknown>
+  at: string | null
+}
 
 /** Тело `GET /api/admin/jobs/{id}`. */
 export type AdminJobDetail = AdminJobRow & {

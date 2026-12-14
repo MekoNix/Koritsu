@@ -209,9 +209,7 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
                           <div className="font-mono text-xs text-muted">{j.kind}</div>
                           {j.status === 'running' && j.progress?.total ? (
                             <div className="mt-1 w-28">
-                              <Progress
-                                value={(j.progress.step ?? 0) / j.progress.total}
-                              />
+                              <Progress value={(j.progress.step ?? 0) / j.progress.total} />
                             </div>
                           ) : null}
                         </td>
@@ -253,7 +251,9 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
                         <td className={`${TD} whitespace-nowrap text-right font-mono text-xs`}>
                           {j.usage ? formatCost(j.usage.cost_usd) : '—'}
                           {j.spent_units > 0 && (
-                            <div className="text-muted">{formatUnits(j.spent_units)} {t('common.unit.units')}</div>
+                            <div className="text-muted">
+                              {formatUnits(j.spent_units)} {t('common.unit.units')}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -440,9 +440,7 @@ function JobDrawer({ jobId, onClose }: { jobId: string | null; onClose: () => vo
                     {j.project_module && <span className="text-muted"> · {j.project_module}</span>}
                   </Row>
                   {(j.report_name || j.report_id) && (
-                    <Row label={t('adminJobs.detail.report')}>
-                      {j.report_name ?? j.report_id}
-                    </Row>
+                    <Row label={t('adminJobs.detail.report')}>{j.report_name ?? j.report_id}</Row>
                   )}
                   <Row label={t('adminJobs.detail.created')}>{formatMoment(j.created_at)}</Row>
                   <Row label={t('adminJobs.detail.started')}>{formatMoment(j.started_at)}</Row>
@@ -457,9 +455,7 @@ function JobDrawer({ jobId, onClose }: { jobId: string | null; onClose: () => vo
                       <span className="font-mono text-xs">{j.worker_id}</span>
                     </Row>
                   )}
-                  {j.attempt > 0 && (
-                    <Row label={t('adminJobs.detail.attempt')}>{j.attempt}</Row>
-                  )}
+                  {j.attempt > 0 && <Row label={t('adminJobs.detail.attempt')}>{j.attempt}</Row>}
                   {j.progress && (
                     <Row label={t('adminJobs.detail.progress')}>
                       {j.progress.step ?? 0}

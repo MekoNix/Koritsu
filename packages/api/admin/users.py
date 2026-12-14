@@ -303,6 +303,82 @@ def _имена_артефактов(каталог_проекта: str) -> dict
     return имена
 
 
+def _тип_содержимого(путь: str) -> str | None:
+    """Что лежит в артефакте, по первым байтам: `docx`, `pdf`, `png`, … или `None`.
+
+    Артефакт хранится под хэшем без расширения, и «собранный файл» на все
+    случаи не говорит админу ничего.
+    """
+    try:
+        with open(путь, "rb") as f:
+            голова = f.read(512)
+    except OSError:
+        return None
+    if голова.startswith(b"%PDF"):
+        return "pdf"
+    if голова.startswith(b"\x89PNG"):
+        return "png"
+    if голова.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if голова.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if голова.startswith(b"RIFF") and голова[8:12] == b"WEBP":
+        return "webp"
+    if голова.startswith(b"PK"):
+        return "docx" if b"word/" in голова or b"[Content_Types]" in голова else "zip"
+    текст = голова.lstrip()[:200].lower()
+    if текст.startswith(b"<svg") or (текст.startswith(b"<?xml") and b"<svg" in голова.lower()):
+        return "svg"
+    if текст.startswith((b"{", b"[")):
+        return "json"
+    return None
+
+
+def _сборки_работы(s: Session, project_id: str) -> dict[str, dict]:
+    """Артефакт → какая сборка его положила: отчёт, когда, роль (docx/pdf/превью).
+
+    По строкам заданий `build` — другой описи сборок нет. Новые сверху: у
+    одинаковых байтов двух сборок подписью остаётся последняя.
+    """
+    from ..jobs.models import DONE, Job
+    from ..projects.models import ProjectRun
+
+    имена = {r.id: (r.name or "", r.n) for r in s.scalars(
+        select(ProjectRun).where(ProjectRun.project_id == project_id))}
+    итог: dict[str, dict] = {}
+    for j in s.scalars(select(Job).where(Job.project_id == project_id,
+                                         Job.kind == "build", Job.status == DONE)
+                       .order_by(Job.finished_at.asc())):
+        результат = j.result if isinstance(j.result, dict) else {}
+        payload = j.payload if isinstance(j.payload, dict) else {}
+        отчёт = str(payload.get("report") or payload.get("run_id") or "")
+        имя, n = имена.get(отчёт, ("", None))
+        общее = {"job_id": j.id, "report_id": отчёт or None,
+                 "report_name": имя or None, "report_n": n,
+                 "built_at": iso(j.finished_at or j.created_at)}
+        роли = {str(a): вид for вид, a in (результат.get("artifacts") or {}).items() if a}
+        if результат.get("preview"):
+            роли[str(результат["preview"])] = "preview"
+        for art, роль in роли.items():
+            итог[art] = {**общее, "role": роль}
+    return итог
+
+
+def снести_спутники(полный: str, отн: str) -> None:
+    """Удалённый артефакт уносит свои `names/<id>.json` и `notices/<id>.json`."""
+    части = отн.split("/")
+    if len(части) != 4 or части[0] != "projects" or части[2] != "artifacts":
+        return
+    каталог = os.path.dirname(полный)
+    for папка in ("names", "notices"):
+        путь = os.path.join(каталог, папка, f"{части[3]}.json")
+        try:
+            if os.path.isfile(путь) and not os.path.islink(путь):
+                os.unlink(путь)
+        except OSError:
+            pass
+
+
 def _вид(части: list[str]) -> str:
     if части[0] == "projects" and len(части) >= 3:
         раздел = части[2]
@@ -327,6 +403,7 @@ def файлы(s: Session, settings: Settings, user) -> dict:
     шаблоны = {т.id: т.name for т in s.scalars(
         select(ReportTemplate).where(ReportTemplate.user_id == user.id))}
     подписи: dict[str, tuple[dict, dict]] = {}
+    сборки: dict[str, dict[str, dict]] = {}
 
     итог = []
     всего = 0
@@ -343,6 +420,11 @@ def файлы(s: Session, settings: Settings, user) -> dict:
             отн = os.path.relpath(полный, корень).replace(os.sep, "/")
             части = отн.split("/")
             вид = _вид(части)
+            # Спутники артефактов (`names/<id>.json` — имя для скачивания,
+            # `notices/<id>.json` — замечания) — не файлы человека, а подписи:
+            # имя из них уже стоит у самого артефакта.
+            if вид == "artifact" and len(части) >= 5 and части[3] in ("names", "notices"):
+                continue
             project_id = части[1] if части[0] == "projects" and len(части) > 2 else None
             подпись = None
             if project_id:
@@ -357,8 +439,16 @@ def файлы(s: Session, settings: Settings, user) -> dict:
             elif вид == "template":
                 подпись = шаблоны.get(os.path.splitext(части[-1])[0])
             всего += st.st_size
+            сборка = None
+            тип = None
+            if вид == "artifact" and len(части) == 4:
+                тип = _тип_содержимого(полный)
+                if project_id not in сборки:
+                    сборки[project_id] = _сборки_работы(s, project_id)
+                сборка = сборки[project_id].get(части[3])
             итог.append({
                 "path": отн, "name": имя, "label": подпись, "kind": вид,
+                "content_type": тип, "build": сборка,
                 "size": st.st_size,
                 "modified_at": datetime.datetime.fromtimestamp(
                     st.st_mtime, datetime.timezone.utc).isoformat(),

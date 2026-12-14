@@ -121,8 +121,7 @@ export function ReportWorkPage() {
   // работа с её собственным документом) — первый отчёт работы, который этот
   // документ и забрал.
   const отчёт_студии =
-    runId ||
-    ([...(reports.data ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0))[0]?.id ?? '')
+    runId || ([...(reports.data ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0))[0]?.id ?? '')
   const заголовок = отчёт
     ? runTitle(t, { module: 'reports', name: отчёт.name, n: отчёт.n }, project.data?.name ?? '')
     : (project.data?.name ?? '')
