@@ -124,6 +124,7 @@ def collect() -> list[APIRouter]:
     from .projects.reports import router as project_reports  # Отчёты работы
     from .projects.reports import workspace_router as reports_home  # Лента отчётов
     from .projects.runs import router as project_runs      # Журнал запусков
+    from .projects.studio_blocks import router as report_blocks  # Студия: блоки
     from .workspaces.routes import router as workspaces    # Workspace, роли
     from .workspaces.service import register_hooks         # Личное при регистрации
 
@@ -139,6 +140,7 @@ def collect() -> list[APIRouter]:
     site.include_router(project_runs)
     site.include_router(project_reports)
     site.include_router(reports_home)
+    site.include_router(report_blocks)
 
     from .chat.routes import router as report_chat          # Чат отчёта
     site.include_router(report_chat)

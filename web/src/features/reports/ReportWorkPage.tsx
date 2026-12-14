@@ -266,6 +266,18 @@ export function ReportWorkPage() {
             <Icon name="agent" size={16} />
             {t('reports.work.fillAll')}
           </Button>
+          {/* Студия: тот же отчёт документом из блоков и чат с агентом. Только
+              у названного отчёта — адрес студии называет его. */}
+          {runId && (
+            <Button variant="secondary" title={t('studio.actionHint')} asChild>
+              <Link
+                to={`/reports/${encodeURIComponent(projectId)}/${encodeURIComponent(runId)}/studio`}
+              >
+                <Icon name="cards" size={16} />
+                {t('studio.action')}
+              </Link>
+            </Button>
+          )}
           {/* Бланки работы: приложить, отвязать, выбрать тот, по которому
               собирается документ. Окном, а не четвёртой колонкой: смотрят на
               них раз в работу, а место они заняли бы всегда. */}
