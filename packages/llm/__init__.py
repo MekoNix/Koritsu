@@ -17,6 +17,7 @@ llm — работа с языковой моделью, не привязанн
     register_endpoint(spec) -> id       описание endpoint'а в реестр
     probe(spec) -> Probe                пробный вызов, шесть шагов (Б.4)
     capabilities(id) -> Caps            объявленное + подтверждённое пробой
+    observe(id, observer)               наблюдатель расхода на каждый вызов
 
     generate_object(id, schema, prompt) -> Result    значения многих тегов
     generate_value(id, schema, prompt)  -> Result    одно значение
@@ -46,8 +47,8 @@ from .errors import ErrorKind, LlmError, Stop
 from .model import (Caps, Chunk, Declared, EndpointSpec, Estimate, OperatorChannel,
                     Part, PrefixCache, Prices, Probe, Result, Structured, Tool,
                     ToolCall, ToolResult, Usage)
-from .registry import (backend_of, capabilities, clear, endpoints, register_endpoint,
-                       spec_of, unregister, update_probe)
+from .registry import (backend_of, capabilities, clear, endpoints, observe,
+                       register_endpoint, spec_of, unregister, update_probe)
 from .api import (DEFAULT_OBJECT_TOKENS, DEFAULT_VALUE_TOKENS, estimate,
                   generate_object, generate_value, stream_object, usage_of)
 from .loop import Limits, run_tools
@@ -61,7 +62,7 @@ __version__ = "2.0.0a3"
 __all__ = [
     # описание и проверка endpoint'ов
     "register_endpoint", "probe", "capabilities", "unregister", "clear",
-    "endpoints", "spec_of", "backend_of", "update_probe",
+    "endpoints", "spec_of", "backend_of", "update_probe", "observe",
     # работа
     "generate_object", "generate_value", "stream_object", "run_tools", "estimate",
     # учёт

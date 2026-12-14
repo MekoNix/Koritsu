@@ -231,6 +231,10 @@ export const keys = {
     /** Модели поставщика по общему ключу — свой ключ кэша, а не
      *  `providerModels`: тот — список по ключу самого администратора. */
     sharedModels: (provider: string) => ['admin', 'shared-models', provider] as const,
+    /** Потолок общего ключа по умолчанию и расход месяца: `GET /api/admin/shared-budget`. */
+    sharedBudget: ['admin', 'shared-budget'] as const,
+    /** Расход поставщика одного человека по месяцам и заданиям. */
+    userLlmUsage: (userId: string) => ['admin', 'llm-usage', userId] as const,
   },
   // Схемы. Ключи свои, а не чужие `projects.*`, намеренно: под теми
   // лежат формы проектов, и гасить их своим списком схем значило бы сбрасывать

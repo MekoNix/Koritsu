@@ -72,6 +72,45 @@ export type Usage = {
   period_start: string
   /** Цена одного задания каждого вида, во внутренних единицах. */
   prices: Record<string, number>
+  /** Свой расход у поставщика и потолок общего ключа за этот месяц. */
+  shared_key: SharedKeySpend
+}
+
+/**
+ * Расход у поставщика одной части (свой ключ или общий) за месяц:
+ * `packages/api/runs/spend.py: _сумма()`. Деньги — и микродолларами, и $.
+ */
+export type SpendPart = {
+  cost_micros: number
+  cost_usd: number
+  /** Все входные токены, включая попавшие в кэш. */
+  input_tokens: number
+  cache_hit_tokens: number
+  output_tokens: number
+  calls: number
+  jobs: number
+  /** Вызовы, у модели которых нет цены: на общем ключе посчитаны по самой
+   *  дорогой известной цене поставщика, на своём — без денег. */
+  unpriced_calls: number
+}
+
+/**
+ * Потолок общего ключа и расход: `packages/api/runs/spend.py: сводка()`.
+ * `cap_personal` есть только в админке — человеку служба его не отдаёт.
+ */
+export type SharedKeySpend = {
+  cap_micros: number
+  cap_usd: number
+  cap_personal?: boolean
+  spent_micros: number
+  spent_usd: number
+  remaining_micros: number
+  remaining_usd: number
+  /** Потрачено не меньше потолка: прогон на общем ключе не начнётся. */
+  exhausted: boolean
+  period_start: string
+  own: SpendPart
+  shared: SpendPart
 }
 
 /** `packages/api/notifications/service.py: карточка()`. */

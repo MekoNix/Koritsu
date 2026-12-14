@@ -55,7 +55,7 @@ def units(usage: Usage, prices: Prices | None = None) -> float:
     )
 
 
-def cost(usage: Usage, prices: Prices | None) -> float | None:
+def cost(usage: Usage, prices: Prices | None, at=None) -> float | None:
     """Деньги. None означает «по этому endpoint'у деньги не считаем».
 
     Отличать None от 0.0 обязательно: незаполненная цена — это «не знаем»,
@@ -64,6 +64,9 @@ def cost(usage: Usage, prices: Prices | None) -> float | None:
 
     Считается по сырым счётчикам, а не по единицам: единицы — приближение для
     лимита, а деньги должны сходиться с счётом поставщика.
+
+    `at` — момент вызова, для цен с часами пик (`Prices.factor_at`). Не дан —
+    пиковая, то есть полная цена: верхняя граница, а не нижняя.
     """
     if prices is None or not prices.filled():
         return None
@@ -72,7 +75,7 @@ def cost(usage: Usage, prices: Prices | None) -> float | None:
              + usage.output * (prices.output_per_mtok or 0.0)
              + usage.cache_read * (prices.cache_read_per_mtok or 0.0)
              + usage.cache_write * (prices.cache_write_per_mtok or 0.0)) / million
-    return round(total, 6)
+    return round(total * prices.factor_at(at), 6)
 
 
 # ── оценка, когда usage не пришёл (В.3) ─────────────────────────────────────

@@ -117,6 +117,23 @@ def позвать(ctx, обработчик) -> dict:
         исход["key_source"] = источник
         if исход.get("ok") and isinstance(исход.get("result"), dict):
             исход["result"].setdefault("key_source", источник)
+    if getattr(ctx, "shared_budget_hit", False):
+        # Потолок общего ключа кончился посреди прогона. Обработчики кончают
+        # обрыв по-разному (`run_failed`, `agent_refused`, `kadai_failed`), и
+        # каждый из этих кодов посоветовал бы человеку не то: чинится это не
+        # повтором и не другим пресетом, а своим ключом или словом владельца.
+        # Поэтому код ставится здесь, одним местом на все виды. Сделанное до
+        # обрыва сохранено — обработчик дописал его сам.
+        from ..runs.spend import SHARED_BUDGET_EXHAUSTED        # noqa: PLC0415
+
+        if исход.get("ok"):
+            if isinstance(исход.get("result"), dict):
+                исход["result"]["shared_budget_exhausted"] = True
+        else:
+            исход["code"] = SHARED_BUDGET_EXHAUSTED
+            исход["message"] = ("The monthly cap on the shared provider key "
+                                "ran out during the run; whatever was finished "
+                                "is saved")
     return исход
 
 

@@ -63,7 +63,8 @@ class JobIn(BaseModel):
                  "happens in a worker process. Editor role in the project. A "
                  "second job of the same user waits in the queue instead of "
                  "being refused. 400 unknown_job_kind, 400 project_required, "
-                 "402 limit_exhausted, 403 forbidden, 404 not_found, "
+                 "402 limit_exhausted, 402 shared_budget_exhausted, "
+                 "403 forbidden, 404 not_found, "
                  "409 in_trash."))
 def поставить(тело: JobIn, request: Request, s: SessionDep,
               user: CurrentUser) -> dict:

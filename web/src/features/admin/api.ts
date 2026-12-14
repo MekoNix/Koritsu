@@ -27,10 +27,12 @@ import type {
   CreatedUser,
   SecurityEvent,
   SecurityEventsPage,
+  SharedBudget,
   SharedKey,
   SharedKeyPut,
   SharedKeysPage,
   UserCreate,
+  UserLlmUsage,
   UserPatch,
 } from './types'
 
@@ -237,5 +239,45 @@ export function useRefreshSharedKeyModels() {
     onSuccess: (тело, provider) => {
       qc.setQueryData(cacheKeys.admin.sharedModels(provider), тело)
     },
+  })
+}
+
+// ── потолок общего ключа и расход поставщика ─────────────────────────────────
+
+/** Потолок общего ключа по умолчанию и расход всей службы за месяц. */
+export function useSharedBudget(): UseQueryResult<SharedBudget> {
+  return useQuery({
+    queryKey: cacheKeys.admin.sharedBudget,
+    queryFn: () => unwrap<SharedBudget>(api.GET('/api/admin/shared-budget')),
+  })
+}
+
+/**
+ * Поставить потолок по умолчанию. Гасится весь корень админки: потолок по
+ * умолчанию стоит в карточке каждого, у кого нет личного.
+ */
+export function useSetSharedBudget() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (usd: number) =>
+      unwrap<SharedBudget>(api.PUT('/api/admin/shared-budget', { body: { default_cap_usd: usd } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: cacheKeys.admin.all })
+      void qc.invalidateQueries({ queryKey: cacheKeys.usage })
+    },
+  })
+}
+
+/** Расход одного человека по месяцам и по заданиям — для его карточки. */
+export function useUserLlmUsage(userId: string | null): UseQueryResult<UserLlmUsage> {
+  return useQuery({
+    queryKey: cacheKeys.admin.userLlmUsage(userId ?? ''),
+    enabled: !!userId,
+    queryFn: () =>
+      unwrap<UserLlmUsage>(
+        api.GET('/api/admin/users/{user_id}/llm-usage', {
+          params: { path: { user_id: userId ?? '' } },
+        }),
+      ),
   })
 }

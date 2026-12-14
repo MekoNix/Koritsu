@@ -16,6 +16,47 @@ from __future__ import annotations
 from .model import Declared, EndpointSpec, OperatorChannel, PrefixCache, Prices, Structured
 
 
+# Цены DeepSeek по моделям, USD за миллион токенов. Источник — страница
+# поставщика https://api-docs.deepseek.com/quick_start/pricing, снято
+# 2026-12-14. Числа — **пиковые** ставки; вне пика (всё, кроме 01:00–04:00 и
+# 06:00–10:00 UTC с понедельника по пятницу) поставщик берёт ровно половину, и
+# это записано теми же полями (`off_peak_factor`, `peak_hours_utc`), а не
+# угадано. Китайских праздников слой не знает и считает их пиком — переплата в
+# учёте, а не недосчёт.
+#
+#     модель               вход (промах)  вход (кэш)  выход
+#     deepseek-flash            0.30         0.006     1.20
+#     deepseek-v4-pro           1.32         0.044     3.96
+#
+# `deepseek-v4-flash` — прежнее имя: поставщик его ещё принимает, обслуживает
+# той же Flash и берёт по цене Flash. `deepseek-chat` и `deepseek-reasoner` на
+# странице цен больше не названы вовсе, и цены им здесь **не** выдуманы: у них
+# пустые `Prices()`, и служба берёт число из `KORITSU_LLM_PRICE_DEEPSEEK`
+# (`api.settings.Settings.llm_price`). Цены поставщик меняет — сверять здесь.
+_DEEPSEEK_ПИК = dict(off_peak_factor=0.5, peak_hours_utc=((1, 4), (6, 10)),
+                     peak_weekdays=(0, 1, 2, 3, 4))
+DEEPSEEK_ЦЕНЫ: dict = {
+    "deepseek-flash": dict(input_per_mtok=0.30, cache_read_per_mtok=0.006,
+                           output_per_mtok=1.20),
+    "deepseek-v4-flash": dict(input_per_mtok=0.30, cache_read_per_mtok=0.006,
+                              output_per_mtok=1.20),
+    "deepseek-v4-pro": dict(input_per_mtok=1.32, cache_read_per_mtok=0.044,
+                            output_per_mtok=3.96),
+}
+
+
+def deepseek_prices(model: str) -> Prices:
+    """Цены модели DeepSeek из таблицы выше. Незнакомая — пустые `Prices()`.
+
+    Новый объект на каждый вызов: `Prices` изменяем, и общий на все прогоны
+    объект поправился бы у всех разом от одной правки.
+    """
+    известные = DEEPSEEK_ЦЕНЫ.get(str(model or "").strip())
+    if известные is None:
+        return Prices()
+    return Prices(**известные, **_DEEPSEEK_ПИК)
+
+
 def deepseek(endpoint_id: str = "ep_deepseek", model: str = "deepseek-chat",
              **overrides) -> EndpointSpec:
     """DeepSeek — первый рабочий endpoint.
@@ -49,9 +90,11 @@ def deepseek(endpoint_id: str = "ep_deepseek", model: str = "deepseek-chat",
     `Probe.warnings`: переименование у поставщика мы должны узнать здесь, а не
     отказом на боевом вызове.
 
-    Цены не заполнены: без них деньги по endpoint'у не считаются (это честнее
-    выдуманных чисел), а веса приведённых единиц берутся из умолчаний.
-    Заполнить — `prices=Prices(input_per_mtok=…, output_per_mtok=…)`.
+    Цены — по модели, из `DEEPSEEK_ЦЕНЫ` (страница поставщика, см. там). У
+    модели, которой в таблице нет (сегодня это и `deepseek-chat` по
+    умолчанию), цены не заполнены: без них деньги по endpoint'у не считаются
+    (это честнее выдуманных чисел), а веса приведённых единиц берутся из
+    умолчаний. Заполнить — `prices=Prices(input_per_mtok=…, output_per_mtok=…)`.
     """
     spec = EndpointSpec(
         id=endpoint_id,
@@ -82,7 +125,7 @@ def deepseek(endpoint_id: str = "ep_deepseek", model: str = "deepseek-chat",
             usage_stream_flag=True,
             cache_inside_input=True,
         ),
-        prices=Prices(),
+        prices=deepseek_prices(model),
         chars_per_token=3.0,   # смешанный русско-английский текст; калибруется
     )
     for name, value in overrides.items():
@@ -467,5 +510,6 @@ def make(name: str, **overrides) -> EndpointSpec:
     return factory(**overrides)
 
 
-__all__ = ["deepseek", "anthropic", "openrouter", "claude_cli_proba",
-           "OPENROUTER_МОДЕЛИ", "PRESETS", "make"]
+__all__ = ["deepseek", "deepseek_prices", "DEEPSEEK_ЦЕНЫ", "anthropic",
+           "openrouter", "claude_cli_proba", "OPENROUTER_МОДЕЛИ", "PRESETS",
+           "make"]

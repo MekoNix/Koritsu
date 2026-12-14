@@ -576,11 +576,18 @@ def счётчики(тело: dict, ответ: str) -> dict:
     """
     вход = max(1, len(промпт(тело)) // 3)
     выход = max(1, len(ответ) // 3)
+    # Четверть входа «из кэша» — как у DeepSeek, у которого повторённый префикс
+    # промпта читается из автокэша и стоит в десятки раз дешевле. Нужна стенду
+    # ради учёта денег (`api/runs/spend.py`): попадания в кэш там отдельная
+    # колонка и отдельная цена, и проверить её на сплошных промахах нельзя.
+    кэш = вход // 4
     return {"prompt_tokens": вход, "completion_tokens": выход,
             "total_tokens": вход + выход,
-            # Тот же путь, которым читается автокэш DeepSeek
-            # (`openai_compat._usage_from`): пусть на стенде он тоже не пустой.
-            "prompt_tokens_details": {"cached_tokens": 0}}
+            # Имена счётчиков DeepSeek: попадания и промахи кэша внутри
+            # `prompt_tokens` (`openai_compat._usage_from`).
+            "prompt_cache_hit_tokens": кэш,
+            "prompt_cache_miss_tokens": вход - кэш,
+            "prompt_tokens_details": {"cached_tokens": кэш}}
 
 
 def кадр(тело: dict, дельта: dict, finish=None, usage=None) -> dict:

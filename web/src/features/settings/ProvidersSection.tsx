@@ -15,7 +15,10 @@
  * - своего нет, есть общий (`source: "shared"`) — пометка «работает на общем
  *   ключе службы», модель общего ключа строкой и поле, чтобы завести свой.
  *   Выбора модели нет: модель — свойство ключа, а ключ не его. Про сам общий
- *   ключ служба человеку не рассказывает ничего, и здесь его не видно;
+ *   ключ служба человеку не рассказывает ничего, и здесь его не видно; видно
+ *   только своё: сколько долларов этого месяца человек потратил на общем
+ *   ключе и сколько осталось до потолка (`GET /api/usage`, `shared_key`) —
+ *   при исчерпанном потолке прогон на общем ключе не начнётся;
  * - нет никакого — поле ввода и больше ничего, потому что выбирать модель
  *   нечем.
  *
@@ -34,6 +37,7 @@
 import { useState } from 'react'
 
 import { errorText } from '@/api'
+import { useUsage } from '@/api/hooks'
 import { useT } from '@/i18n'
 import {
   Button,
@@ -57,7 +61,7 @@ import {
   useRevokeModelKey,
   useSetProviderModel,
 } from './api'
-import { formatDate } from './format'
+import { formatDate, formatUsd } from './format'
 import { ModelCombobox } from './ModelCombobox'
 import { modelProviders, type ModelKey } from './types'
 
@@ -220,6 +224,7 @@ function ProviderRow({
         )}
       </div>
       {!ключ && общий && <p className="text-xs text-muted">{t('settings.providers.sharedHint')}</p>}
+      {!ключ && общий && <SharedBudgetLine />}
 
       {(!ключ || меняем) && (
         <div className="flex flex-wrap items-end gap-s2">
@@ -291,5 +296,31 @@ function ProviderRow({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Свой расход на общем ключе за месяц и остаток до потолка. Только свой:
+ * служба отдаёт его в `GET /api/usage` вместе с прочим расходом человека, и
+ * ни чужих цифр, ни того, личный ли потолок, здесь нет.
+ */
+function SharedBudgetLine() {
+  const t = useT()
+  const usage = useUsage()
+  const общий = usage.data?.shared_key
+  if (!общий) return null
+  if (общий.cap_micros <= 0)
+    return <p className="text-xs text-warn">{t('settings.providers.sharedNone')}</p>
+  return (
+    <p className={`text-xs ${общий.exhausted ? 'text-err' : 'text-muted'}`}>
+      {t(
+        общий.exhausted ? 'settings.providers.sharedExhausted' : 'settings.providers.sharedSpent',
+        {
+          spent: formatUsd(общий.spent_usd),
+          cap: formatUsd(общий.cap_usd),
+          left: formatUsd(общий.remaining_usd),
+        },
+      )}
+    </p>
   )
 }

@@ -51,6 +51,16 @@ model — где ключ поставщика на минуту станови�
 ничего, кроме слова `own` или `shared` (`keys.resolve_key_source`): оно ложится
 в результат задания полем `key_source`.
 
+    Сколько это стоило
+    ------------------
+
+Здесь же на endpoint задания ставится наблюдатель расхода (`llm.observe`,
+`runs/spend.Счётчик`): каждый вызов модели — кто бы его ни делал, оркестратор,
+сценарий или чат, — прибавляет свои токены и доллары к строке задания в
+`llm_usage`, а на общем ключе перед каждым вызовом спрашивает, не исчерпан ли
+месячный потолок человека. Прогон на общем ключе при исчерпанном потолке не
+начинается вовсе (`402 shared_budget_exhausted`).
+
     Какой моделью
     -------------
 
@@ -71,6 +81,7 @@ import llm
 from ..errors import ApiError
 from ..keys import service as keys
 from ..settings import Settings
+from . import spend
 
 NO_KEY = "no_key"
 
@@ -133,6 +144,15 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
             NO_KEY,
             f"No key for provider '{пресет}': add your key in settings",
             402, where=where)
+    if источник == spend.ОБЩИЙ:
+        # Рубеж «старт прогона» (`runs/spend.py`): по ключу, который прогон
+        # действительно взял, и до первого вызова модели.
+        with ctx.session_scope() as s:
+            from ..accounts.models import User                  # noqa: PLC0415
+
+            человек = s.get(User, ctx.job.user_id)
+            if человек is not None:
+                spend.проверить(s, человек, where=where)
 
     # Подменённый адрес — только на стенде (`KORITSU_LLM_BASE_URL_<ПРЕСЕТ>` при
     # `KORITSU_ENV=dev`). Здесь, а не в `llm.presets`: пресет — это данные, одни
@@ -146,6 +166,14 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
     if модель:
         правки["model"] = модель
     spec = llm.presets.make(пресет, **правки)
+    # Цена из `.env` (`KORITSU_LLM_PRICE_<ПРЕСЕТ>`) сильнее цены пресета: ею
+    # владелец чинит учёт, когда поставщик сменил прайс или пресет цены модели
+    # не знает. Плоская — без часов пик.
+    цена = settings.llm_price(пресет)
+    if цена:
+        вход, кэш, выход = (float(x) for x in цена)
+        spec.prices = llm.Prices(input_per_mtok=вход, cache_read_per_mtok=кэш,
+                                 output_per_mtok=выход)
     # Свой идентификатор — по заданию: реестр `llm` один на процесс, а в режиме
     # `inline` (тесты, консоль) в одном процессе проходят несколько заданий, и
     # общее имя означало бы, что второе задание работает ключом первого.
@@ -156,10 +184,20 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
     # человека молча поехал бы на чужом ключе.
     spec.api_key_file = None
 
+    # Строка расхода задания — до первого вызова: наблюдатель прибавляет к
+    # ней, а не заводит её сам (`runs/spend.py`, `llm_usage`).
+    with ctx.session_scope() as s:
+        spend.завести(s, ctx.job, provider=пресет, model=spec.model,
+                      source=источник)
+
     прежний = os.environ.get(ИМЯ_КЛЮЧА)
     os.environ[ИМЯ_КЛЮЧА] = ключ
     try:
         llm.register_endpoint(spec)
+        # Наблюдатель расхода — на каждый вызов модели этого задания, кто бы
+        # его ни делал: учёт токенов и денег и рубеж потолка общего ключа.
+        llm.observe(spec.id, spend.Счётчик(ctx, source=источник,
+                                           provider=пресет))
         yield spec.id, источник
     finally:
         llm.unregister(spec.id)

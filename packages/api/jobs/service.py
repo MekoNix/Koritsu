@@ -113,6 +113,13 @@ def enqueue(s: Session, user, kind: str, payload: dict | None = None, *,
 
         limits.проверить(s, settings, user, kind=kind)
 
+        # Потолок общего ключа в долларах — тот же рубеж, но про деньги
+        # владельца: задание, которое пойдёт на общем ключе, при исчерпанном
+        # потолке в очередь не ложится (`runs/spend.py`).
+        from ..runs import spend                               # noqa: PLC0415
+
+        spend.проверить_перед_постановкой(s, settings, user, payload)
+
     if registry.needs_project(kind):
         if not project_id:
             raise ApiError(PROJECT_REQUIRED,

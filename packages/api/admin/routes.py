@@ -12,6 +12,14 @@ routes — админка службы: `/api/admin`.
     PUT    /api/admin/shared-keys/{provider}          200  завести, сменить ключ или модель
     DELETE /api/admin/shared-keys/{provider}          204  отозвать
     GET    /api/admin/shared-keys/{provider}/models   200  модели по общему ключу
+    GET    /api/admin/shared-budget                   200  потолок по умолчанию и расход за месяц
+    PUT    /api/admin/shared-budget                   200  поставить потолок по умолчанию
+    GET    /api/admin/users/{user_id}/llm-usage       200  расход человека по месяцам и заданиям
+
+**Потолок общего ключа — тоже здесь** (`runs/spend.py` объясняет, где он
+стоит). Личный — ключ `shared_usd_monthly` в `limits` карточки человека,
+доллары в месяц; не поставлен — потолок по умолчанию, который владелец правит
+`PUT /api/admin/shared-budget`. Ноль — общего ключа у человека нет.
 
 **Общий ключ службы — тоже здесь** (`keys/service.py` объясняет правило «свой,
 иначе общий»). Владелец заводит ключ поставщика, на котором работают все, у
@@ -141,7 +149,9 @@ class UserPatchIn(BaseModel):
     limits: dict | None = Field(
         default=None,
         description=("Per-user limit overrides, replaced as a whole; known "
-                     "keys: monthly_units, quota_bytes. Empty means defaults."))
+                     "keys: monthly_units, quota_bytes, shared_usd_monthly "
+                     "(monthly cap in US dollars on the shared provider key; "
+                     "0 means no shared key). Empty means defaults."))
     blocked: bool | None = Field(
         default=None,
         description=("Block or unblock the account. Blocking revokes every "
@@ -187,6 +197,7 @@ def _карточка(s, settings, user) -> dict:
     """
     from ..jobs.service import расход_за_месяц
     from ..projects import bytes_used
+    from ..runs import spend
 
     s.flush()
     # Сумма — из общего места (`jobs.service`), и по одному человеку: карточка
@@ -194,7 +205,8 @@ def _карточка(s, settings, user) -> dict:
     расход = расход_за_месяц(s, user_id=user.id).get(user.id, 0)
     return service.карточка_человека(user, settings,
                                      bytes_used=bytes_used(s, settings, user.id),
-                                     spent_units=расход)
+                                     spent_units=расход,
+                                     llm_spend=spend.сводка(s, user))
 
 
 @router.post("/users", status_code=201, operation_id="admin_create_user",
@@ -413,5 +425,78 @@ def модели_общего(provider: str, request: Request, s: SessionDep,
                                  refresh=refresh)
 
 
+# ── потолок общего ключа и расход поставщика ─────────────────────────────────
+
+class SharedBudgetIn(BaseModel):
+    """Тело `PUT /api/admin/shared-budget`: потолок по умолчанию в долларах."""
+
+    default_cap_usd: float = Field(
+        ge=0, description=("Monthly cap in US dollars on the shared provider "
+                           "key for people without a cap of their own; 0 "
+                           "means the shared key is not available to them"))
+
+
+def _бюджет(s) -> dict:
+    """Потолок по умолчанию и расход всей службы за месяц — одним ответом."""
+    from ..runs import spend
+
+    по_умолчанию = spend.потолок_по_умолчанию(s)
+    return {"default_cap_micros": по_умолчанию,
+            "default_cap_usd": spend.доллары(по_умолчанию),
+            "month": spend.итог_месяца(s)}
+
+
+@router.get("/shared-budget", operation_id="admin_shared_budget",
+            summary="Default cap on the shared key and this month's spend",
+            description=(
+                "The default monthly cap in US dollars on the shared provider "
+                "key (used for people without a cap of their own; 0 means the "
+                "shared key is not available), and what the service spent at "
+                "the provider since the first of the month: tokens and "
+                "dollars on the shared key and on people's own keys, and how "
+                "many people ran on the shared key. 403 forbidden."))
+def бюджет(s: SessionDep) -> dict:
+    """Потолок по умолчанию и итог месяца по общему и своим ключам."""
+    return _бюджет(s)
+
+
+@router.put("/shared-budget", operation_id="admin_set_shared_budget",
+            summary="Set the default cap on the shared key",
+            description=(
+                "Sets the default monthly cap in US dollars on the shared "
+                "provider key. A cap set on a person's card is stronger. "
+                "400 invalid_value, 403 forbidden."))
+def поставить_бюджет(тело: SharedBudgetIn, s: SessionDep,
+                     user: CurrentUser) -> dict:
+    """Поставить потолок по умолчанию. Ответ — то же, что у `GET`."""
+    from ..runs import spend
+
+    spend.поставить_потолок_по_умолчанию(s, тело.default_cap_usd, by=user.id)
+    return _бюджет(s)
+
+
+@router.get("/users/{user_id}/llm-usage", operation_id="admin_user_llm_usage",
+            summary="A person's provider spend by month and by job",
+            description=(
+                "What one person spent at the provider: per calendar month for "
+                "the last `months` months, own key and shared key apart, and "
+                "the latest jobs that called a model with their tokens, "
+                "dollars, model and key source. 404 not_found, "
+                "403 forbidden."))
+def расход_человека(user_id: str, s: SessionDep,
+                    months: int = Query(12, ge=1, le=36),
+                    limit: int = Query(50, ge=1, le=500)) -> dict:
+    """История расхода одного человека — для карточки в админке."""
+    from ..accounts.models import User
+    from ..runs import spend
+
+    человек = s.get(User, user_id)
+    if человек is None:
+        raise ApiError(NOT_FOUND, "User not found", 404, where="path.user_id")
+    return {"user_id": человек.id, "summary": spend.сводка(s, человек),
+            "months": spend.по_месяцам(s, человек.id, months=months),
+            "jobs": spend.последние(s, человек.id, limit=limit)}
+
+
 __all__ = ["router", "require_admin", "UserPatchIn", "UserCreateIn",
-           "SharedKeyIn", "FORBIDDEN", "SHARED_KEY_SET", "SHARED_KEY_REVOKED"]
+           "SharedBudgetIn", "SharedKeyIn", "FORBIDDEN", "SHARED_KEY_SET", "SHARED_KEY_REVOKED"]
