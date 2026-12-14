@@ -103,10 +103,12 @@ const config: Config = {
         shimmer: { to: { backgroundPosition: '-200% 0' } },
         spin: { to: { transform: 'rotate(360deg)' } },
         'toast-in': { from: { opacity: '0', transform: 'translateY(8px)' } },
+        typing: { '0%, 80%, 100%': { opacity: '0.25' }, '40%': { opacity: '1' } },
       },
       animation: {
         shimmer: 'shimmer 1.4s infinite linear',
         'toast-in': 'toast-in .2s ease-out',
+        typing: 'typing 1.2s infinite ease-in-out',
       },
     },
   },

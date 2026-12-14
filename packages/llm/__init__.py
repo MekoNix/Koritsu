@@ -55,11 +55,13 @@ from .loop import Limits, run_tools
 from .journal import Journal, Limit
 from .probing import probe
 from .transport import Cancelled, Retry, Transport
+from .reasoning import split_reasoning
 from . import jsonschema, layout, presets, stream_parse, usage
 
 __version__ = "2.0.0a3"
 
 __all__ = [
+    "split_reasoning",
     # описание и проверка endpoint'ов
     "register_endpoint", "probe", "capabilities", "unregister", "clear",
     "endpoints", "spec_of", "backend_of", "update_probe", "observe",

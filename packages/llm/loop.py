@@ -94,6 +94,7 @@ def run_tools(endpoint_id: str, tools, prompt, on_call, limits: Limits | None = 
     steps = 0
     stop = Stop.END_TURN
     last_text = ""
+    thoughts: list = []
     error = None
     degraded: list = []
     if caps.operator_channel != "messages_system":
@@ -143,6 +144,8 @@ def run_tools(endpoint_id: str, tools, prompt, on_call, limits: Limits | None = 
             break
         total = total + result.usage
         last_text = result.text or last_text
+        if result.reasoning:
+            thoughts.append(result.reasoning)
         _record(journal, limit, result, spec, _step_meta(meta, steps, backend))
 
         if result.stop in (Stop.CANCELLED, Stop.REFUSED):
@@ -160,7 +163,9 @@ def run_tools(endpoint_id: str, tools, prompt, on_call, limits: Limits | None = 
             break
 
         history.append({"role": "assistant_tool_calls", "text": result.text,
-                        "calls": result.tool_calls})
+                        "calls": result.tool_calls,
+                        "reasoning": result.reasoning,
+                        "reasoning_field": result.reasoning_field})
         for call in result.tool_calls:
             _clean_arguments(call, tools)
             answer = _call_tool(on_call, call)
@@ -175,6 +180,7 @@ def run_tools(endpoint_id: str, tools, prompt, on_call, limits: Limits | None = 
     final = Result(ok=stop in (Stop.END_TURN, Stop.TOOL_USE), text=last_text,
                    usage=total, stop=stop, endpoint=endpoint_id, model=spec.model,
                    attempts=steps, degraded=degraded, error=error,
+                   reasoning="\n\n".join(thoughts),
                    latency_ms=int((time.monotonic() - started) * 1000))
     final.units = usage_mod.units(total, spec.prices)
     final.cost = usage_mod.cost(total, spec.prices)

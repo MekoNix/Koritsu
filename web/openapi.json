@@ -23614,7 +23614,8 @@
       "type": "string",
       "maxLength": 200,
       "title": "Tag",
-      "description": "Tag key the block lives in."
+      "description": "Tag key the block lives in.",
+      "default": ""
      },
      "block": {
       "type": "string",
@@ -23627,15 +23628,29 @@
       "type": "string",
       "maxLength": 15000,
       "title": "Text",
-      "description": "Markdown source of the block."
+      "description": "Markdown source of the block.",
+      "default": ""
+     },
+     "blocks": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FocusBlockIn"
+        },
+        "type": "array",
+        "maxItems": 50
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocks",
+      "description": "Several selected blocks; the total text is capped (blocks past the cap are dropped)."
      }
     },
     "type": "object",
-    "required": [
-     "tag",
-     "text"
-    ],
-    "title": "FocusIn"
+    "title": "FocusIn",
+    "description": "One block (`tag`, `block`, `text`) or several (`blocks`)."
    },
    "MessageIn": {
     "properties": {
@@ -23797,6 +23812,35 @@
     "type": "object",
     "title": "StepsOut",
     "description": "Строки решения и то, не отстали ли они от доски."
+   },
+   "FocusBlockIn": {
+    "properties": {
+     "tag": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Tag",
+      "description": "Tag key the block lives in."
+     },
+     "block": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Block",
+      "description": "Block id.",
+      "default": ""
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 15000,
+      "title": "Text",
+      "description": "Markdown source of the block."
+     }
+    },
+    "type": "object",
+    "required": [
+     "tag",
+     "text"
+    ],
+    "title": "FocusBlockIn"
    }
   }
  },

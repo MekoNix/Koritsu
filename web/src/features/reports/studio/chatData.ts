@@ -11,12 +11,27 @@ import { api, keys, unwrap } from '@/api'
 import type { Job } from '@/api/hooks'
 import type { ProposalDecision } from '@/features/agent/useAgentRun'
 
+/** Выбранный блок в том виде, в каком его хранит служба. */
+export type ChatFocusBlock = { tag: string; block?: string; text: string }
+/** Фокус реплики: один блок (прежняя форма) или несколько (`blocks`). */
+export type ChatFocus = ChatFocusBlock | { blocks: ChatFocusBlock[] }
+
+/** Ход агента, как его докладывает задание (`result.trace`). */
+export type ChatStep = { tool: string; ok: boolean; note: string }
+
+/** Блоки фокуса одним списком, какая бы форма ни пришла. */
+export function focusBlocks(focus: ChatFocus | null | undefined): ChatFocusBlock[] {
+  if (!focus) return []
+  if ('blocks' in focus && Array.isArray(focus.blocks)) return focus.blocks.filter((b) => b?.text)
+  return 'text' in focus && focus.text ? [focus] : []
+}
+
 /** Реплика чата (`chat/routes.py: _карточка`). */
 export type ChatMessage = {
   id: string
   role: 'user' | 'assistant'
   text: string
-  focus: { tag: string; block?: string; text: string } | null
+  focus: ChatFocus | null
   job_id: string | null
   /** `pending` — агент ещё отвечает; итог задания переносится при чтении. */
   status: 'pending' | 'done' | 'failed' | 'cancelled'
@@ -26,16 +41,45 @@ export type ChatMessage = {
     ok?: boolean
     steps?: number
     filled?: string[]
+    /** Размышления модели — отдельно от ответа, показываются свёрнутыми. */
+    reasoning?: string
+    /** Ходы прогона: что агент делал, фразами для человека. */
+    trace?: ChatStep[]
   } | null
   error: { code?: string; message?: string } | null
   decisions: Record<string, ProposalDecision>
   created_at: string | null
 }
 
+type SendBlock = { tag: string; block: string; text: string }
+
+/** Блок, выбранный в студии (`BlockFocus`). */
+export type ChatFocusInput = { tagKey: string; blockId: string; text: string }
+
+/** Потолок текста выбранных блоков на одну реплику — тот же, что у службы
+ * (`ФОКУС_МАКС`): блоки сверх него не уезжают, последний режется. */
+export const FOCUS_MAX = 15_000
+
+/** Фокус для службы: один блок прежней формой, несколько — `{ blocks }`. */
+export function focusBody(blocks: ChatFocusInput[]): SendBody['focus'] {
+  const out: SendBlock[] = []
+  let total = 0
+  for (const b of blocks) {
+    const room = FOCUS_MAX - total
+    if (room <= 0) break
+    const text = b.text.slice(0, room)
+    total += text.length
+    out.push({ tag: b.tagKey, block: b.blockId, text })
+  }
+  if (out.length === 0) return null
+  return out.length === 1 ? (out[0] as SendBlock) : { blocks: out.slice(0, 50) }
+}
+
 export type SendBody = {
   text: string
   endpoint: string
-  focus?: { tag: string; block: string; text: string } | null
+  /** Один блок (прежняя форма) или несколько: `{ blocks: [...] }`. */
+  focus?: SendBlock | { blocks: SendBlock[] } | null
 }
 
 type FetchResult = { data?: unknown; error?: unknown; response: Response }
