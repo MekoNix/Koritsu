@@ -74,7 +74,8 @@ import llm
 import materials
 import zuhyo
 
-from . import build as build_mod, diagrams, fill as fill_mod, schema as schema_mod
+from . import blocks as blocks_mod, build as build_mod, diagrams, fill as fill_mod, \
+    schema as schema_mod
 from .errors import OrchestratorError, hint
 
 # Сколько знаков содержимого отдаётся за один `read_material`. Потолок нужен не ради
@@ -240,6 +241,54 @@ def tools() -> list[llm.Tool]:
             "Состояние отчёта: сколько тегов заполнено, какие пусты, какие "
             "замечания даёт проверка. Файла не отдаёт — документ собирается "
             "после прогона. Без аргументов.")),
+        *block_tools(),
+    ]
+
+
+_BLOCK_ID = {"type": "string", "description": (
+    "идентификатор блока из read_blocks (вида b3-1a2b3c4d)")}
+
+
+def block_tools() -> list[llm.Tool]:
+    """Правка тега Markdown по блокам (студия отчёта, `orchestrator.blocks`).
+
+    Блок — кусок текста между пустыми строками: заголовок, абзац, список,
+    таблица, код, формула, картинка. Правка блока — это та же запись всего
+    значения тега, что у `set_tag` (в режиме правки — то же предложение), и
+    отдельного пути записи у неё нет.
+    """
+    key = {"type": "string", "description": "ключ тега типа markdown"}
+    text = {"type": "string", "description": "Markdown нового блока (блоков)"}
+    return [
+        llm.Tool(name="read_blocks", schema=_obj({"key": key}, required=["key"]),
+                 description=(
+                     "Текст тега Markdown списком блоков: идентификатор, вид, "
+                     "начало текста. Идентификатор нужен edit_block, "
+                     "insert_block и delete_block; он меняется, когда блок "
+                     "переписан, поэтому бери его из последнего ответа.")),
+        llm.Tool(name="edit_block",
+                 schema=_obj({"key": key, "block_id": _BLOCK_ID, "text": text},
+                             required=["key", "block_id", "text"]),
+                 description=(
+                     "Переписать один блок тега Markdown целиком: text заменяет "
+                     "блок (может быть несколькими блоками через пустую "
+                     "строку). Остальной текст тега не меняется. Ответ — новый "
+                     "список блоков.")),
+        llm.Tool(name="insert_block",
+                 schema=_obj({"key": key,
+                              "after": {"type": "string", "description": (
+                                  "блок, после которого вставить; пустая "
+                                  "строка — в начало")},
+                              "text": text},
+                             required=["key", "after", "text"]),
+                 description=(
+                     "Вставить новый блок (абзац, список, таблицу, заголовок) "
+                     "в тег Markdown после названного блока. Ответ — новый "
+                     "список блоков.")),
+        llm.Tool(name="delete_block",
+                 schema=_obj({"key": key, "block_id": _BLOCK_ID},
+                             required=["key", "block_id"]),
+                 description="Удалить один блок тега Markdown. Ответ — новый список блоков."),
     ]
 
 
@@ -352,7 +401,9 @@ def material_tools() -> list[llm.Tool]:
 MATERIAL_TOOLS = ("list_materials", "read_material", "make_flowchart",
                   "make_class_diagram", "make_object_diagram", "make_chart")
 
-TOOL_NAMES = MATERIAL_TOOLS + ("set_tag", "preview")
+BLOCK_TOOLS = ("read_blocks", "edit_block", "insert_block", "delete_block")
+
+TOOL_NAMES = MATERIAL_TOOLS + ("set_tag", "preview") + BLOCK_TOOLS
 
 
 class ToolError(Exception):
@@ -475,6 +526,10 @@ class ToolBox:
             "make_chart": self._make_chart,
             "set_tag": self._set_tag,
             "preview": self._preview,
+            "read_blocks": self._read_blocks,
+            "edit_block": self._edit_block,
+            "insert_block": self._insert_block,
+            "delete_block": self._delete_block,
         }
 
     def контекст(self) -> set | None:
@@ -608,6 +663,15 @@ class ToolBox:
             return f"поставлено значение тега «{ключ}»"
         if call.name == "preview":
             return "проверен собранный отчёт"
+        if call.name in BLOCK_TOOLS:
+            ключ = payload.get("key") or self._args.get("key") or "?"
+            if call.name == "read_blocks":
+                return f"прочитан текст тега «{ключ}» по блокам"
+            слово = {"edit_block": "переписан блок", "insert_block": "вставлен блок",
+                     "delete_block": "удалён блок"}[call.name]
+            if self.propose:
+                return f"предложена правка тега «{ключ}»: {слово}"
+            return f"{слово} в теге «{ключ}»"
         return f"позван инструмент {call.name}"
 
     def _step(self, step: dict) -> None:
@@ -872,6 +936,62 @@ class ToolBox:
                 "flags": list(fill.flags),
                 "problems": [p.message for p in fill.problems]}
 
+    # ── правка по блокам ────────────────────────────────────────────────────
+    def _markdown_of(self, args: dict) -> tuple[str, dict]:
+        """Ключ тега Markdown и его текущее значение для правки по блокам.
+
+        В режиме правки текущее — последнее предложение по тегу, если оно было:
+        вторая правка блока в том же прогоне обязана лечь поверх первой, а не
+        поверх записанного, иначе человеку показалась бы только последняя.
+        """
+        key = hokoku.wire.norm_key(str(args.get("key") or ""))
+        spec = None if self.manifest is None else self.manifest.tags.get(key)
+        if spec is None:
+            raise ToolError("unknown_key", f"тега {key!r} в отчёте нет"
+                            f"{hint(key, self.allowed)}", known=sorted(self.allowed))
+        if spec.type != "markdown":
+            raise ToolError("not_markdown",
+                            f"тег {key!r} типа {spec.type!r}: по блокам правится "
+                            "только markdown, остальное — set_tag")
+        if self.propose and key in self.proposals:
+            value = self.proposals[key]["value"]
+        else:
+            value = self.project.value(key)
+        return key, (dict(value) if isinstance(value, dict) else {})
+
+    def _block_write(self, key: str, value: dict, op: str, **kw) -> dict:
+        try:
+            text = blocks_mod.apply(str(value.get("text") or ""), op, **kw)
+        except blocks_mod.BlockError as exc:
+            raise ToolError(exc.code, str(exc),
+                            blocks=blocks_mod.outline(str(value.get("text") or ""))
+                            ) from None
+        answer = self._set_tag({"key": key,
+                                "value": {**value, "type": "markdown", "text": text}})
+        answer["blocks"] = blocks_mod.outline(text)
+        return answer
+
+    def _read_blocks(self, args: dict) -> dict:
+        key, value = self._markdown_of(args)
+        return {"key": key, "blocks": blocks_mod.outline(str(value.get("text") or ""))}
+
+    def _edit_block(self, args: dict) -> dict:
+        key, value = self._markdown_of(args)
+        return self._block_write(key, value, "replace",
+                                 block_id=str(args.get("block_id") or ""),
+                                 new_text=str(args.get("text") or ""))
+
+    def _insert_block(self, args: dict) -> dict:
+        key, value = self._markdown_of(args)
+        return self._block_write(key, value, "insert_after",
+                                 block_id=str(args.get("after") or "") or None,
+                                 new_text=str(args.get("text") or ""))
+
+    def _delete_block(self, args: dict) -> dict:
+        key, value = self._markdown_of(args)
+        return self._block_write(key, value, "delete",
+                                 block_id=str(args.get("block_id") or ""))
+
     def _preview(self, args: dict) -> dict:
         """Состояние отчёта цифрами: заполнено, не заполнено, замечания.
 
@@ -976,6 +1096,6 @@ def _one_of(value, allowed, name: str) -> str:
 
 
 __all__ = ["tools", "material_tools", "ToolBox", "ToolError", "TOOL_NAMES",
-           "MATERIAL_TOOLS", "operator_channel_gate",
+           "MATERIAL_TOOLS", "BLOCK_TOOLS", "block_tools", "operator_channel_gate",
            "WITHOUT_OPERATOR_CHANNEL", "UNVERIFIED_FLAG", "READ_CHARS", "MAX_STEPS",
            "MAX_SOURCES", "MAX_SOURCE_CHARS", "NOTE_CHARS"]
