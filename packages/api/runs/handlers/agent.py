@@ -61,6 +61,14 @@ RUN_FAILED = "run_failed"
 ИСТОРИЯ_МАКС = 24_000
 ИСТОРИЯ_РЕПЛИК = 40
 ФОКУС_МАКС = 15_000
+# Выбранных блоков в одном ходе чата не больше этого: просьба о сотне блоков —
+# это просьба о теге целиком, и её честнее сказать словами.
+ФОКУС_БЛОКОВ = 50
+# Размышления модели в итоге задания: чат показывает их свёрнутыми, и хранить
+# их целиком (у моделей с размышлениями это десятки тысяч знаков) незачем.
+РАЗМЫШЛЕНИЯ_МАКС = 8_000
+# Ходы прогона в итоге: чат показывает их списком под ответом.
+ХОДОВ_МАКС = 60
 
 
 def прогнать_агента(ctx) -> dict:
@@ -74,6 +82,15 @@ def прогнать_агента(ctx) -> dict:
     история = _история(payload)
     фокус = _фокус(payload)
 
+    ходы: list[dict] = []
+
+    def доложить(ход: dict) -> None:
+        if len(ходы) < ХОДОВ_МАКС:
+            ходы.append({"tool": str(ход.get("tool") or ""),
+                         "ok": bool(ход.get("ok", True)),
+                         "note": str(ход.get("note") or "")[:300]})
+        прогон.ход({**ход, "stage": "agent"})
+
     with Прогон(ctx) as прогон:
         ctx.progress(0, int(шагов or 0), note="agent")
         if ctx.cancelled():
@@ -86,7 +103,8 @@ def прогнать_агента(ctx) -> dict:
                 overwrite=bool(payload.get("overwrite")),
                 propose=bool(payload.get("propose")),
                 history=история, focus=фокус,
-                on_step=lambda ход: прогон.ход({**ход, "stage": "agent"}))
+                chat=bool(payload.get("chat")),
+                on_step=доложить)
         except orchestrator.OrchestratorError as беда:
             raise ApiError(AGENT_REFUSED, str(беда), 409,
                            where="body.payload") from None
@@ -145,6 +163,9 @@ def прогнать_агента(ctx) -> dict:
             # Текст ответа модели — и в итоге: чат отчёта хранит его репликой
             # агента, а поток видит только та вкладка, что смотрела на прогон.
             "text": str(итог.text or "")[:ЗАДАЧА_МАКС],
+            # Размышления — отдельно от ответа: чат показывает их свёрнутыми.
+            "reasoning": str(getattr(итог, "reasoning", "") or "")[:РАЗМЫШЛЕНИЯ_МАКС],
+            "trace": ходы,
             "key_source": прогон.источник,
             "proposals": предложения}
 
@@ -194,15 +215,38 @@ def _история(payload: dict) -> list[dict]:
 
 
 def _фокус(payload: dict) -> dict | None:
-    """Выбранный блок из `payload.focus` или `None`. Текст — по потолку."""
+    """Выбранные блоки из `payload.focus` или `None`. Текст — по потолку.
+
+    Две формы: старая — один блок `{tag, text}`, новая — `{blocks: [{tag,
+    block, text}, …]}`. Отдаётся новая, если блоков больше одного. Потолок
+    `ФОКУС_МАКС` — на все блоки вместе: блок, не влезающий целиком, и всё
+    после него отбрасываются, а не режутся посередине.
+    """
     сырое = payload.get("focus")
     if not isinstance(сырое, dict):
         return None
-    текст = str(сырое.get("text") or "").strip()
-    if not текст:
+    список = сырое.get("blocks")
+    if not isinstance(список, list):
+        список = [сырое]
+    блоки, итого = [], 0
+    for b in список[:ФОКУС_БЛОКОВ]:
+        if not isinstance(b, dict):
+            continue
+        текст = str(b.get("text") or "").strip()
+        if not текст:
+            continue
+        if блоки and итого + len(текст) > ФОКУС_МАКС:
+            break
+        текст = текст[:ФОКУС_МАКС]
+        итого += len(текст)
+        блоки.append({"tag": str(b.get("tag") or "")[:200],
+                      "block": str(b.get("block") or "")[:200],
+                      "text": текст})
+    if not блоки:
         return None
-    return {"tag": str(сырое.get("tag") or "")[:200],
-            "text": текст[:ФОКУС_МАКС]}
+    if len(блоки) == 1:
+        return блоки[0]
+    return {"blocks": блоки}
 
 
 def _зарегистрировать() -> None:
@@ -212,4 +256,4 @@ def _зарегистрировать() -> None:
 
 __all__ = ["прогнать_агента", "_зарегистрировать", "AGENT_REFUSED",
            "TASK_TOO_LONG", "RUN_FAILED", "ЗАДАЧА_МАКС", "ИСТОРИЯ_МАКС",
-           "ИСТОРИЯ_РЕПЛИК", "ФОКУС_МАКС"]
+           "ИСТОРИЯ_РЕПЛИК", "ФОКУС_МАКС", "ФОКУС_БЛОКОВ"]

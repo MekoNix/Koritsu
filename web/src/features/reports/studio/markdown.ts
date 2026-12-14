@@ -129,3 +129,77 @@ export function stripQuote(text: string): string {
     .map((l) => l.replace(/^\s*>\s?/, ''))
     .join('\n')
 }
+
+export type MdBlockKind = 'heading' | 'paragraph' | 'list' | 'table' | 'code' | 'formula' | 'quote'
+export type MdBlock = { kind: MdBlockKind; text: string }
+
+const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/
+
+function kindOf(text: string): MdBlockKind {
+  const first = text.split('\n')[0] ?? ''
+  if (FENCE_OPEN.test(first)) return 'code'
+  if (/^\s{0,3}#{1,6}\s/.test(first)) return 'heading'
+  if (/^\s*\$\$/.test(first)) return 'formula'
+  if (/^\s*>/.test(first)) return 'quote'
+  if (ITEM.test(first)) return 'list'
+  const lines = text.split('\n')
+  if (lines.length >= 2 && first.includes('|') && RULE.test(lines[1] ?? '')) return 'table'
+  return 'paragraph'
+}
+
+/**
+ * Текст Markdown → блоки для показа (ответ агента в чате). Блоки разделяет
+ * пустая строка; огороженный код и формула `$$ … $$` идут одним блоком, даже
+ * если внутри есть пустые строки. Заголовок всегда отдельный блок — модели
+ * часто пишут абзац сразу под ним.
+ */
+export function splitMarkdown(text: string): MdBlock[] {
+  const out: MdBlock[] = []
+  let buf: string[] = []
+  const flush = () => {
+    const body = buf.join('\n').replace(/^\n+|\s+$/g, '')
+    buf = []
+    if (body.trim()) out.push({ kind: kindOf(body), text: body })
+  }
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string
+    const fence = FENCE_OPEN.exec(line)
+    if (fence) {
+      flush()
+      const mark = (fence[1] as string)[0] as string
+      const size = (fence[1] as string).length
+      const close = new RegExp(`^\\s{0,3}\\${mark}{${size},}\\s*$`)
+      buf.push(line)
+      while (++i < lines.length) {
+        buf.push(lines[i] as string)
+        if (close.test(lines[i] as string)) break
+      }
+      flush()
+      continue
+    }
+    if (/^\s*\$\$/.test(line) && !buf.length) {
+      buf.push(line)
+      const oneLine = /^\s*\$\$.+\$\$\s*$/.test(line)
+      while (!oneLine && ++i < lines.length) {
+        buf.push(lines[i] as string)
+        if (/\$\$\s*$/.test(lines[i] as string)) break
+      }
+      flush()
+      continue
+    }
+    if (!line.trim()) {
+      flush()
+      continue
+    }
+    if (/^\s{0,3}#{1,6}\s/.test(line)) {
+      flush()
+      buf.push(line)
+      flush()
+      continue
+    }
+    buf.push(line)
+  }
+  flush()
+  return out
+}

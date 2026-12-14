@@ -8836,8 +8836,8 @@ export interface components {
                 } | null;
             };
         };
-        /** FocusIn */
-        FocusIn: {
+        /** FocusBlockIn */
+        FocusBlockIn: {
             /**
              * Tag
              * @description Tag key the block lives in.
@@ -8854,6 +8854,35 @@ export interface components {
              * @description Markdown source of the block.
              */
             text: string;
+        };
+        /**
+         * FocusIn
+         * @description One block (`tag`, `block`, `text`) or several (`blocks`).
+         */
+        FocusIn: {
+            /**
+             * Tag
+             * @description Tag key the block lives in.
+             * @default
+             */
+            tag: string;
+            /**
+             * Block
+             * @description Block id.
+             * @default
+             */
+            block: string;
+            /**
+             * Text
+             * @description Markdown source of the block.
+             * @default
+             */
+            text: string;
+            /**
+             * Blocks
+             * @description Several selected blocks; the total text is capped (blocks past the cap are dropped).
+             */
+            blocks?: components["schemas"]["FocusBlockIn"][] | null;
         };
         /** MessageIn */
         MessageIn: {

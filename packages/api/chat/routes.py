@@ -43,6 +43,8 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
+from orchestrator.reply import clean_reply
+
 from ..db import SessionDep
 from ..errors import ApiError, NOT_FOUND
 from ..ids import check_id
@@ -52,7 +54,8 @@ from ..jobs.registry import AGENT
 from ..projects.reports import найти
 from ..projects.routes import доступный
 from ..runs.handlers.agent import (ЗАДАЧА_МАКС, ИСТОРИЯ_МАКС, ИСТОРИЯ_РЕПЛИК,
-                                   ФОКУС_МАКС, TASK_TOO_LONG)
+                                   ФОКУС_БЛОКОВ, ФОКУС_МАКС, TASK_TOO_LONG,
+                                   _фокус)
 from ..workspaces.deps import CurrentUser
 from ..workspaces.service import EDITOR, VIEWER, iso
 from .models import (ASSISTANT, CANCELLED, DONE, FAILED, PENDING, USER,
@@ -69,11 +72,25 @@ CHAT_BUSY = "chat_busy"
 ПОКАЗАТЬ = 200
 
 
-class FocusIn(BaseModel):
+class FocusBlockIn(BaseModel):
     tag: str = Field(max_length=200, description="Tag key the block lives in.")
     block: str = Field(default="", max_length=200, description="Block id.")
     text: str = Field(max_length=ФОКУС_МАКС,
                       description="Markdown source of the block.")
+
+
+class FocusIn(BaseModel):
+    """One block (`tag`, `block`, `text`) or several (`blocks`)."""
+
+    tag: str = Field(default="", max_length=200,
+                     description="Tag key the block lives in.")
+    block: str = Field(default="", max_length=200, description="Block id.")
+    text: str = Field(default="", max_length=ФОКУС_МАКС,
+                      description="Markdown source of the block.")
+    blocks: list[FocusBlockIn] | None = Field(
+        default=None, max_length=ФОКУС_БЛОКОВ,
+        description=("Several selected blocks; the total text is capped "
+                     "(blocks past the cap are dropped)."))
 
 
 class MessageIn(BaseModel):
@@ -91,8 +108,21 @@ class DecisionsIn(BaseModel):
                      "the decision."))
 
 
+def _ответ(m: ReportChatMessage) -> str:
+    """Текст реплики для показа и для модели.
+
+    Реплика агента проходит ту же чистку, что итог прогона
+    (`orchestrator.reply.clean_reply`): разговоры, записанные до неё, хранят
+    и размышления, и куски промпта, а показывать их ответом нельзя. Чистка
+    идемпотентна — свежая реплика от неё не меняется.
+    """
+    if m.role != ASSISTANT:
+        return m.text or ""
+    return clean_reply(m.text or "")[0]
+
+
 def _карточка(m: ReportChatMessage) -> dict:
-    return {"id": m.id, "role": m.role, "text": m.text or "",
+    return {"id": m.id, "role": m.role, "text": _ответ(m),
             "focus": m.focus, "job_id": m.job_id, "status": m.status,
             "result": m.result, "error": m.error,
             "decisions": m.decisions or {},
@@ -113,7 +143,8 @@ def _свести(s, m: ReportChatMessage) -> bool:
     итог = задание.result or {}
     m.text = str(итог.get("text") or "")
     m.result = {k: итог.get(k) for k in
-                ("proposals", "outcome", "ok", "steps", "filled", "calls")
+                ("proposals", "outcome", "ok", "steps", "filled", "calls",
+                 "reasoning", "trace")
                 if k in итог}
     m.error = задание.error
     m.status = {JOB_DONE: DONE, JOB_CANCELLED: CANCELLED}.get(задание.status,
@@ -162,7 +193,7 @@ def история(строки: list) -> list[dict]:
         if m.role == USER:
             текст = (m.text or "").strip()
         elif m.status == DONE:
-            текст = ((m.text or "").strip() + _о_правках(m)).strip()
+            текст = (_ответ(m).strip() + _о_правках(m)).strip()
         else:
             continue
         if текст:
@@ -217,13 +248,16 @@ def отправить(project_id: str, run_id: str, тело: MessageIn, reques
         raise ApiError(CHAT_BUSY, "The agent is still answering", 409,
                        where="path.run_id")
 
-    фокус = тело.focus.model_dump() if тело.focus else None
+    # Одна форма на хранение и на модель: та, что отдаёт обработчик задания
+    # (`_фокус`), — с тем же потолком на все блоки вместе.
+    фокус = (_фокус({"focus": тело.focus.model_dump(exclude_none=True)})
+             if тело.focus else None)
     payload = {"endpoint": тело.endpoint.strip(), "task": текст,
                "report": запись.id, "propose": True, "overwrite": False,
                "history": история(строки),
                "chat": True}
-    if фокус and фокус.get("text", "").strip():
-        payload["focus"] = {"tag": фокус["tag"], "text": фокус["text"]}
+    if фокус:
+        payload["focus"] = фокус
     if тело.max_steps:
         payload["max_steps"] = int(тело.max_steps)
     задание = jobs.enqueue(s, user, AGENT, payload, project_id=p.id,

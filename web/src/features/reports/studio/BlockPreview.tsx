@@ -90,7 +90,7 @@ function InlineView({ nodes }: { nodes: Inline[] }): ReactNode {
   })
 }
 
-function Text({ text }: { text: string }) {
+export function Text({ text }: { text: string }) {
   return <InlineView nodes={parseInline(text)} />
 }
 
@@ -101,7 +101,7 @@ const HEADING_CLASS: Record<number, string> = {
 }
 
 /** Список: пункты с глубиной → вложенные `ul`/`ol`. */
-function ListView({ items }: { items: ListItem[] }) {
+export function ListView({ items }: { items: ListItem[] }) {
   const render = (from: number, depth: number): [ReactNode, number] => {
     const out: ReactNode[] = []
     let i = from

@@ -23,6 +23,7 @@ from ..errors import ErrorKind, LlmError, Stop
 from ..model import Chunk, EndpointSpec, Result, Structured, Usage
 from ..transport import Cancelled, Transport
 from .. import layout, usage as usage_mod
+from ..reasoning import split_reasoning
 
 
 class Request:
@@ -316,6 +317,8 @@ class Backend:
         """Готовый Result. Внутри — тот же поток (А.4): один путь, две формы."""
         started = time.monotonic()
         text_parts: list = []
+        reasoning_parts: list = []
+        reasoning_field = ""
         tool_calls: list = []
         usage = Usage()
         raw_usage: dict = {}
@@ -323,6 +326,9 @@ class Backend:
         for chunk in self.stream(request, cancel=cancel):
             if chunk.kind == "text":
                 text_parts.append(chunk.text)
+            elif chunk.kind == "reasoning":
+                reasoning_parts.append(chunk.text)
+                reasoning_field = str((chunk.raw or {}).get("field") or reasoning_field)
             elif chunk.kind == "tool_call" and chunk.tool_call is not None:
                 tool_calls.append(chunk.tool_call)
             elif chunk.kind == "usage" and chunk.usage is not None:
@@ -332,9 +338,16 @@ class Backend:
                 stop = chunk.stop or stop
             elif chunk.kind == "error" and chunk.error is not None:
                 raise chunk.error
+        # Размышления тегами в тексте (`<think>…</think>`) снимаются здесь,
+        # одним местом на всех поставщиков: ответ, по которому дальше ставят
+        # значения и пишут реплику чата, черновика модели не содержит.
+        text, in_text = split_reasoning("".join(text_parts))
+        reasoning = "\n\n".join(r for r in ("".join(reasoning_parts).strip(), in_text) if r)
         result = Result(
             ok=stop not in (Stop.ERROR,),
-            text="".join(text_parts),
+            text=text,
+            reasoning=reasoning,
+            reasoning_field=reasoning_field if reasoning_parts else "",
             usage=usage,
             stop=stop,
             endpoint=self.spec.id,

@@ -476,6 +476,12 @@ class Result:
     structured_step: str | None = None       # ступень лестницы, которой добились
     tool_calls: list = field(default_factory=list)
     error: object = None                     # LlmError, если ok=False
+    # Размышления модели — отдельно от ответа (`llm.reasoning`): полем
+    # `reasoning_content` или тегами `<think>` в тексте. В `text` их нет.
+    reasoning: str = ""
+    # Под каким именем поле размышлений пришло от сервера (`reasoning_content`,
+    # `reasoning`) — тем же оно и уезжает обратно в истории хода с инструментами.
+    reasoning_field: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -492,7 +498,11 @@ class Result:
 
 @dataclass
 class Chunk:
-    """Кусок потока. `kind`: text | tool_call | usage | stop | error."""
+    """Кусок потока. `kind`: text | reasoning | tool_call | usage | stop | error.
+
+    `reasoning` — размышления модели, пришедшие отдельным полем; в `text` они
+    не попадают никогда. `raw["field"]` — имя этого поля у сервера.
+    """
 
     kind: str
     text: str = ""

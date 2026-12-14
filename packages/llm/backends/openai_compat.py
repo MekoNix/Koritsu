@@ -38,6 +38,7 @@ from ..errors import ErrorKind, LlmError, Stop, kind_from_status, looks_like_ove
 from ..model import (Chunk, OperatorChannel, Structured, ToolCall, Usage,
                      merged_caps)
 from .. import jsonschema, layout
+from ..reasoning import split_reasoning
 from .base import Backend, Request
 
 
@@ -253,6 +254,13 @@ class OpenAICompatBackend(Backend):
                 state["usage"] = self._usage_from(usage_raw)
             for choice in payload.get("choices") or []:
                 delta = choice.get("delta") or {}
+                field, thought = _reasoning_of(delta)
+                if thought:
+                    # Размышления — отдельным куском и никогда текстом: иначе
+                    # черновик модели стал бы её ответом. Выход они стоят
+                    # так же, поэтому идут и в оценку длины.
+                    state["text_chars"] = state.get("text_chars", 0) + len(thought)
+                    yield Chunk(kind="reasoning", text=thought, raw={"field": field})
                 text = delta.get("content")
                 if text:
                     state["text_chars"] = state.get("text_chars", 0) + len(text)
@@ -282,7 +290,8 @@ class OpenAICompatBackend(Backend):
             if failure is not None:
                 raise failure
         message = (choices[0].get("message") if choices else {}) or {}
-        text = message.get("content") or ""
+        # Размышления полем в текст не идут; тегами в тексте — снимаются.
+        text, _ = split_reasoning(message.get("content") or "")
         calls = []
         for raw in message.get("tool_calls") or []:
             fn = raw.get("function") or {}
@@ -322,6 +331,20 @@ class OpenAICompatBackend(Backend):
 
 
 # ── вспомогательное ─────────────────────────────────────────────────────────
+# Имена поля размышлений у совместимых серверов: DeepSeek и vLLM —
+# `reasoning_content`, OpenRouter — `reasoning`.
+_REASONING_FIELDS = ("reasoning_content", "reasoning")
+
+
+def _reasoning_of(message: dict) -> tuple[str, str]:
+    """(имя поля, размышления) из delta или message; пусто — размышлений нет."""
+    for name in _REASONING_FIELDS:
+        value = message.get(name)
+        if isinstance(value, str) and value:
+            return name, value
+    return "", ""
+
+
 _FINISH = {
     "stop": Stop.END_TURN,
     "length": Stop.MAX_TOKENS,
@@ -455,7 +478,7 @@ def _history_json(history) -> list:
     for item in history:
         role = item.get("role")
         if role == "assistant_tool_calls":
-            out.append({
+            message = {
                 "role": "assistant",
                 "content": item.get("text") or None,
                 "tool_calls": [{"id": c.id, "type": "function",
@@ -463,7 +486,16 @@ def _history_json(history) -> list:
                                              "arguments": c.raw_arguments or
                                              json.dumps(c.arguments, ensure_ascii=False)}}
                                for c in item.get("calls", [])],
-            })
+            }
+            # Размышления хода с инструментами уезжают обратно тем же полем,
+            # каким пришли: DeepSeek в режиме размышлений требует их внутри
+            # одного вопроса и без них отвечает 400. Поле шлём только тому,
+            # кто сам его прислал, — незнакомое поле у другого сервера и есть
+            # тот самый риск 400.
+            field = item.get("reasoning_field")
+            if field in _REASONING_FIELDS and item.get("reasoning"):
+                message[field] = item["reasoning"]
+            out.append(message)
         elif role == "tool_result":
             out.append({"role": "tool", "tool_call_id": item.get("call_id"),
                         "content": item.get("content") or ""})
