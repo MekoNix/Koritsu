@@ -28,27 +28,17 @@
 #   drawio, библиотеки   (`hokoku/images.drawio_to_png`). Подробности — ниже,
 #   Electron             отдельным слоем: там же сказано, почему `xauth`
 #                        обязателен и почему CLI зовётся `--no-sandbox`.
-#   dosbox-x, DebugX     модуль «Ассемблер» (`packages/asm`): TASM и TLINK
-#                        исполняются в DOSBox-X, трасса снимается DebugX.
-#                        Подробности — ниже, отдельным слоем. Сами TASM и
-#                        TLINK в образ не входят: они приезжают томом.
-#   binutils-mingw-w64,  режим «MinGW x64»: `as`, `ld` и `objdump` для Windows
-#   libkernel32.a        x64 и библиотека импорта kernel32. Программа только
-#                        собирается здесь; исполняет её под Wine отдельный
-#                        контейнер `asm-runner` (`Dockerfile.asm-runner`).
 #
 # Чего здесь нет: `git` (код приезжает слоем, а не клоном), компиляторов (все
 # зависимости ставятся колёсами), `/web` (сайт собирает Vite снаружи и отдаёт
-# Caddy статикой) и Wine (он только в образе исполнителя).
-
-# ── библиотека импорта kernel32 ──────────────────────────────────────────
-# `ld` лабы зовётся с `-lkernel32`, и нужен ему ровно один файл —
-# `libkernel32.a` (1,5 МБ). Пакет, в котором он лежит (`mingw-w64-x86-64-dev`),
-# весит 130 МБ заголовков и библиотек CRT, которые сборке не нужны, поэтому он
-# ставится во временной стадии, а в образ копируется один файл.
-FROM debian:trixie-slim AS mingw-kernel32
-RUN apt-get update && apt-get install --no-install-recommends -y mingw-w64-x86-64-dev \
-    && rm -rf /var/lib/apt/lists/*
+# Caddy статикой) и **инструментов модуля «Ассемблер»** — DOSBox-X, DebugX,
+# binutils MinGW x64 с библиотекой kernel32 и каталога под TASM. На бета-тесте
+# модуль выключен (`KORITSU_ASM_ENABLED`, умолчание — выключен), и возить в
+# образе сотню мегабайт инструментов, которые никто не позовёт, незачем. Код
+# модуля (`packages/asm`, `api/modules/asm`) в образ при этом уезжает: он
+# чистый Python, и обработчики очереди импортируют его как прежде. Вернуть
+# модуль — значит вернуть эти слои (они есть в истории этого файла), поднять
+# `asm-runner` из `Dockerfile.asm-runner` и включить `KORITSU_ASM_ENABLED`.
 
 FROM python:3.12-slim
 
@@ -141,45 +131,6 @@ RUN ARCH="$(dpkg --print-architecture)" \
 ENV DRAWIO_DISABLE_UPDATE=true \
     ELECTRON_DISABLE_SECURITY_WARNINGS=true
 
-# ── Ассемблер: DOSBox-X и DebugX ─────────────────────────────────────────
-# Настоящий TASM — DOS-программа, и исполняет её DOSBox-X: без экрана
-# (`SDL_VIDEODRIVER=dummy` ставит `asm/dosbox.py` на каждый запуск, здесь
-# ничего не нужно), с дисками только для чтения и выходом после autoexec.
-# Пакет — из Debian (trixie, база нашего образа), а не сборка с GitHub: у
-# DOSBox-X десяток системных библиотек, и apt приносит ровно их.
-#
-# DebugX — открытый консольный отладчик FreeDOS Debug: читает команды из
-# stdin, пишет в stdout, и в пакетном DOSBox-X это ровно «сценарий → трасса».
-# Из архива берётся один `DEBUGX.COM`; распаковывает его Python, который в
-# образе и так есть, — ради одного файла `unzip` не ставится. Адрес и
-# контрольная сумма прибиты: имя архива у релизов меняется от версии к
-# версии, а разбор вывода написан по выводу именно этой (2.51).
-#
-# TASM и TLINK (Borland) — проприетарные и в образ не кладутся: каталог с
-# ними монтируется томом только для чтения (`KORITSU_ASM_TOOLS`, см.
-# `.env.example`). Без тома модуль честно показывается недоступным.
-ARG DEBUGX_URL=https://github.com/Baron-von-Riedesel/DOS-debug/releases/download/v2.51/DEBUGb.zip
-ARG DEBUGX_SHA256=08d32be6dc43b9c72c9b714de036a2411f0f942cbf4703eb1550b47fc687a481
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y dosbox-x \
-    && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL -o /tmp/debugx.zip "${DEBUGX_URL}" \
-    && echo "${DEBUGX_SHA256}  /tmp/debugx.zip" | sha256sum -c - \
-    && mkdir -p /opt/asm/debugx /opt/asm-tools \
-    && python -c "import zipfile; zipfile.ZipFile('/tmp/debugx.zip').extract('DEBUGX.COM', '/opt/asm/debugx')" \
-    && rm -f /tmp/debugx.zip
-
-# ── Ассемблер: MinGW x64 ─────────────────────────────────────────────────
-# GNU as и ld для Windows x64 — пакет Debian (binutils 2.44, та версия, что
-# показывается у режима), около 30 МБ. `objdump` из того же пакета даёт текст
-# команд трассы: исполнителю разборщик команд не нужен. Библиотека импорта
-# kernel32 — одним файлом из временной стадии выше.
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y binutils-mingw-w64-x86-64 \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=mingw-kernel32 /usr/x86_64-w64-mingw32/lib/libkernel32.a \
-    /usr/x86_64-w64-mingw32/lib/libkernel32.a
-
 # Непривилегированный пользователь с **фиксированным** UID: контейнер работает
 # не от root, и файлы на томе тоже не root'овы. Фиксированным — потому что тот
 # же UID стоит на файлах тома на хосте, и уехавший номер означает контейнер,
@@ -203,11 +154,6 @@ COPY README.md /app/README.md
 # оказался бы root'овым, а служба — без права записи в него.
 RUN mkdir -p /data && chown -R koritsu:koritsu /data
 VOLUME ["/data"]
-
-# Очередь исполнителя трасс MinGW x64 (`KORITSU_ASM_MINGW_QUEUE`): том, общий с
-# контейнером `asm-runner`. Права группы `2770` — у исполнителя свой UID, но та
-# же группа; образ исполнителя заводит `/queue` так же.
-RUN mkdir -p /queue && chown koritsu:koritsu /queue && chmod 2770 /queue
 
 USER koritsu
 
