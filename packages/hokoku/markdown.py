@@ -49,6 +49,10 @@ class ImgBlock:
     caption: str = ""
     width_cm: float | None = None
     align:   str | None = None
+    width_pct: float | None = None   # доля ширины полосы набора (ячейки), в процентах
+
+
+ASSET_PREFIX = "asset:"          # `![…](asset:<id>)` — картинка из хранилища проекта
 
 
 @dataclass
@@ -234,17 +238,26 @@ def parse(text: str) -> list[Block]:
         m = _IMG_RE.match(line)
         if m:
             flush()
-            width, align = None, None
+            width, align, pct = None, None, None
+            src = m.group("src")
             for a in (m.group("attrs") or "").replace(",", " ").split():
                 k, _, v = a.partition("=")
                 if k == "width" and v:
+                    raw = v.lower().strip()
+                    # `60%` — проценты всегда; голое число у картинки из хранилища
+                    # (`asset:`) — тоже проценты (так её пишет студия), у файла — см
+                    as_pct = raw.endswith("%") or (src.startswith(ASSET_PREFIX)
+                                                   and raw.replace(".", "", 1).isdigit())
                     try:
-                        width = float(v.lower().replace("cm", "").replace("см", ""))
+                        if as_pct:
+                            pct = max(1.0, min(100.0, float(raw.rstrip("%"))))
+                        else:
+                            width = float(raw.replace("cm", "").replace("см", ""))
                     except ValueError:
                         pass
                 elif k == "align" and v in ("left", "center", "right"):
                     align = v
-            blocks.append(ImgBlock(m.group("src"), m.group("alt"), width, align))
+            blocks.append(ImgBlock(src, m.group("alt"), width, align, pct))
             i += 1
             continue
         if _HR_RE.match(line) and not _UL_RE.match(line):

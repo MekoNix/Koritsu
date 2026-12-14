@@ -1,0 +1,21 @@
+{
+  "figure": "Рисунок",
+  "alt": "Рисунок: {caption}",
+  "altEmpty": "Рисунок без подписи",
+  "caption": "Подпись",
+  "captionPlaceholder": "Подпись к рисунку",
+  "width": "Ширина",
+  "widthValue": "{n}%",
+  "replace": "Заменить",
+  "delete": "Удалить рисунок",
+  "uploading": "Загрузка…",
+  "insert": "Вставить рисунок",
+  "insertHint": "или перетащите файл, или вставьте из буфера (Ctrl+V)",
+  "dropHere": "Отпустите, чтобы вставить",
+  "notImage": "Это не картинка",
+  "notImageText": "Подойдут PNG, JPEG, WEBP, GIF, BMP или TIFF. SVG не принимается.",
+  "tooLarge": "Файл больше 10 МБ",
+  "tooLargeText": "Уменьшите картинку и попробуйте снова.",
+  "uploadFailed": "Картинка не загрузилась",
+  "broken": "Картинка не найдена"
+}

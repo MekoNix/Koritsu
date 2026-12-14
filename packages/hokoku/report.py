@@ -148,7 +148,8 @@ def _build(job, resolve_artifact, store_artifact, workdir, images_dir, t0,
     try:
         res = render(template, values, None, images_dir=images_dir, style=opts["style"],
                      strict_paths=opts["strict_paths"], on_error=opts["on_error"],
-                     drawio_timeout=min(opts["timeouts"]["drawio"], left))
+                     drawio_timeout=min(opts["timeouts"]["drawio"], left),
+                     resolve_asset=artifacts)
     except Exception as e:                                   # noqa: BLE001 — наружу только JSON
         raise _JobError("render_failed", f"{type(e).__name__}: {e}") from None
     timings["render"] = _ms(mark)

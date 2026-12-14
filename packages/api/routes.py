@@ -146,6 +146,10 @@ def collect() -> list[APIRouter]:
     site.include_router(keys)
     site.include_router(project_files)
 
+    from .assets.routes import router as project_assets     # Картинки отчёта
+
+    site.include_router(project_assets)
+
     from .jobs.routes import router as jobs                 # Очередь заданий
 
     site.include_router(jobs)
