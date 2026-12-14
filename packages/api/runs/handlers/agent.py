@@ -2,9 +2,18 @@
 agent — прогон уровня 3: модель работает инструментами и ставит значения сама.
 
     payload   {"endpoint": "deepseek", "task": "…", "keys": [...],
-               "max_steps": 12, "overwrite": false, "report": "<id отчёта>"}
+               "max_steps": 12, "overwrite": false, "report": "<id отчёта>",
+               "propose": false}
     result    {"filled": [...], "outcome": "done", "steps": 7, "calls": 11,
-               "problems": N, "task_chars": 240, "key_source": "own"}
+               "problems": N, "task_chars": 240, "key_source": "own",
+               "proposals": [{"key", "value", "flags", "base"}]}
+
+**Режим правки (`propose: true`).** Модель не пишет значения, а предлагает их:
+`set_tag` проверяет значение и кладёт его в `result.proposals` вместе с номером
+версии, поверх которой правка сделана (`base`, `null` — тег был пуст). Человек
+видит сравнение «было — стало» и принимает правку маршрутом
+`POST /api/projects/{id}/agent/proposals/accept`; тот заводит обычную новую
+версию, так что прежняя остаётся в истории и возвращается одной кнопкой.
 
 **`task` уезжает в модель недоверенным куском в рамке**: задача для агента
 приходит из запроса, потолок — 15 000 знаков. Проводится он
@@ -66,7 +75,8 @@ def прогнать_агента(ctx) -> dict:
                 прогон.project, endpoint=прогон.ep, keys=ключи,
                 cancel=прогон.отмена, task=задача,
                 max_steps=int(шагов) if шагов else None,
-                overwrite=bool(payload.get("overwrite")))
+                overwrite=bool(payload.get("overwrite")),
+                propose=bool(payload.get("propose")))
         except orchestrator.OrchestratorError as беда:
             raise ApiError(AGENT_REFUSED, str(беда), 409,
                            where="body.payload") from None
@@ -78,9 +88,21 @@ def прогнать_агента(ctx) -> dict:
             # значения инструментом, и `TagFill` наружу не отдаёт.
             ctx.emit({"kind": "tag_closed", "key": ключ, "ok": True,
                       "version": None, "flags": []})
+        предложения = []
+        for ключ, правка in итог.proposals.items():
+            шапка = прогон.project.head_version(ключ)
+            предложения.append({"key": ключ, "value": правка["value"],
+                                "flags": list(правка.get("flags") or ()),
+                                "base": None if шапка is None else шапка.n})
+            # Событие на предложение — чтобы панель показала его по ходу, а не
+            # только в итоге; само значение едет в итоге задания.
+            ctx.emit({"kind": "tag_proposed", "key": ключ})
         ctx.progress(итог.steps, итог.steps, note="agent")
 
-    if not итог.ok and not ctx.cancelled():
+    if not итог.ok and not ctx.cancelled() and not итог.proposals:
+        # Предложения — исключение: они уже оплачены, и уронить задание значило
+        # бы потерять их вместе с итогом. Такой прогон кончается `done` с
+        # `ok: false`, и панель говорит «дошёл не до конца» над правками.
         # Отмена сюда не попадает намеренно: остановил прогон человек, и
         # `cancelled` — это его действие, а не беда. Объявить его `failed`
         # значило бы показать тревожный тост в ответ на нажатую им же кнопку.
@@ -110,7 +132,8 @@ def прогнать_агента(ctx) -> dict:
             "problems": len(итог.problems), "stop": итог.stop,
             "run": getattr(итог.run, "id", None),
             "task_chars": len(задача),
-            "key_source": прогон.источник}
+            "key_source": прогон.источник,
+            "proposals": предложения}
 
 
 def _задача(payload: dict) -> str:

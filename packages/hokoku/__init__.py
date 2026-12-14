@@ -11,6 +11,7 @@ hokoku (報告 — «отчёт») — отчёты из DOCX-шаблонов �
   manifest_schema(manifest)              → JSON Schema всего ответа: {ключ тега: схема типа}
   validate(template, values, manifest)   → [Problem] до сборки: типы, лимиты, {ref:} в никуда
   blank_document()                       → Document с нуля: стили, поля, номера страниц (шаблона нет)
+  with_body_tag(template)                → DOCX без тегов + абзац {{текст:Текст отчёта}} в конце
   check_template(template)               → [Problem] шаблона: нет стилей, полей шире листа
   style_from_sample(sample)              → StyleProfile — оформление чужого готового отчёта (не шаблона!)
   apply_style(doc, profile)              → наложить это оформление на наш документ
@@ -54,8 +55,9 @@ from .manifest import (LIMIT_KEYS, MANIFEST_TYPES, Manifest, ManifestError, TagS
                        manifest_to_json, suggest_type)
 from .report import build_report
 from .validate import validate
-from .template import (A4_GOST, BodyText, PageSetup, STYLE_SPECS, blank_document,
-                       check_template, document_bytes, ensure_style, ensure_styles)
+from .template import (A4_GOST, BODY_KEY, BODY_LABEL, BodyText, PageSetup, STYLE_SPECS,
+                       blank_document, check_template, document_bytes, ensure_style,
+                       ensure_styles, with_body_tag)
 from . import live
 from .live import (Block, KINDS, LiveError, LiveTool, TEXT_KINDS, TemplateResult, Work,
                    any_block_value_schema, assemble, bookmark_name, call_tool, key_of_bookmark,
@@ -78,6 +80,7 @@ __all__ = [
     "manifest_prompt", "manifest_schema", "suggest_type", "default_spec", "validate",
     "blank_document", "check_template", "ensure_style", "ensure_styles", "document_bytes",
     "PageSetup", "BodyText", "A4_GOST", "STYLE_SPECS",
+    "with_body_tag", "BODY_KEY", "BODY_LABEL",
     "style_from_sample", "apply_style", "apply_heading_numbering", "document_from_sample",
     "outline_from_sample", "StyleProfile", "HeadingLook", "SampleError",
     "live", "Work", "Block", "LiveTool", "LiveError", "KINDS", "TEXT_KINDS",

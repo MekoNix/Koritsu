@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { JobEvent } from '@/api/types'
 
-import { buildAgentPayload, changedKeys, readAgentStream } from './stream'
+import { buildAgentPayload, changedKeys, proposalsOf, readAgentStream } from './stream'
 import { TASK_MAX } from './types'
 
 function кадр(seq: number, kind: string, data: Record<string, unknown>): JobEvent {
@@ -23,6 +23,7 @@ describe('buildAgentPayload', () => {
       task: 'перепиши введение короче',
       overwrite: false,
       report: '',
+      propose: false,
     })
   })
 
@@ -59,6 +60,13 @@ describe('readAgentStream', () => {
     expect(readAgentStream(события)).toEqual(readAgentStream([...события]))
   })
 
+  it('отличает предложенную правку от записанного тега', () => {
+    const read = readAgentStream([кадр(1, 'tag_proposed', { key: 'текст' })])
+    expect(read.moves).toEqual([{ seq: 1, key: 'текст', proposed: true }])
+    // Предложенное ничего не изменило, пока человек не принял.
+    expect(changedKeys(null, read.moves)).toEqual([])
+  })
+
   it('замечает кончившийся месячный остаток', () => {
     expect(readAgentStream([кадр(1, 'limit_exhausted', {})]).limitExhausted).toBe(true)
   })
@@ -76,5 +84,20 @@ describe('changedKeys', () => {
       { seq: 2, key: 'теория' },
     ]
     expect(changedKeys(null, moves)).toEqual(['теория'])
+  })
+})
+
+describe('proposalsOf', () => {
+  it('берёт из итога только правки с ключом и значением', () => {
+    expect(
+      proposalsOf({
+        proposals: [
+          { key: 'текст', value: { type: 'markdown', text: 'новое' }, base: 2 },
+          { key: 'пусто' },
+          null,
+        ],
+      }),
+    ).toEqual([{ key: 'текст', value: { type: 'markdown', text: 'новое' }, base: 2 }])
+    expect(proposalsOf(null)).toEqual([])
   })
 })

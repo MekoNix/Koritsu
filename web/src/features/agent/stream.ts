@@ -26,7 +26,16 @@
  */
 import type { JobEvent } from '@/api/types'
 
-import { EV_LIMIT, EV_PROGRESS, EV_TAG_CLOSED, EV_TEXT, TASK_MAX, type AgentPayload } from './types'
+import {
+  EV_LIMIT,
+  EV_PROGRESS,
+  EV_TAG_CLOSED,
+  EV_TAG_PROPOSED,
+  EV_TEXT,
+  TASK_MAX,
+  type AgentPayload,
+  type AgentProposal,
+} from './types'
 
 /** Ход агента в том виде, в каком его показывает панель. */
 export type AgentMove = {
@@ -34,6 +43,8 @@ export type AgentMove = {
   seq: number
   /** Ключ поставленного тега. */
   key: string
+  /** Правка предложена, а не записана (режим `propose`). */
+  proposed?: boolean
 }
 
 export type AgentStreamRead = {
@@ -63,18 +74,22 @@ export function buildAgentPayload({
   task,
   overwrite = false,
   report = '',
+  propose = false,
 }: {
   endpoint: string
   task: string
   overwrite?: boolean
   /** Отчёт работы, в который агент пишет. Пусто — единственный документ работы. */
   report?: string
+  /** Режим правки: значения не пишутся, а предлагаются человеку. */
+  propose?: boolean
 }): AgentPayload {
   return {
     endpoint,
     task: task.trim().slice(0, TASK_MAX),
     overwrite: !!overwrite,
     report,
+    propose: !!propose,
   }
 }
 
@@ -95,9 +110,15 @@ export function readAgentStream(events: JobEvent[]): AgentStreamRead {
     }
     if (событие.kind === EV_TEXT) {
       text += typeof тело.text === 'string' ? тело.text : ''
-    } else if (событие.kind === EV_TAG_CLOSED) {
+    } else if (событие.kind === EV_TAG_CLOSED || событие.kind === EV_TAG_PROPOSED) {
       const ключ = typeof тело.key === 'string' ? тело.key : ''
-      if (ключ) moves.push({ seq: событие.seq, key: ключ })
+      if (ключ) {
+        moves.push({
+          seq: событие.seq,
+          key: ключ,
+          ...(событие.kind === EV_TAG_PROPOSED ? { proposed: true } : {}),
+        })
+      }
     } else if (событие.kind === EV_PROGRESS) {
       if (typeof тело.step === 'number') step = тело.step
       if (typeof тело.total === 'number') total = тело.total
@@ -107,6 +128,24 @@ export function readAgentStream(events: JobEvent[]): AgentStreamRead {
   }
 
   return { moves, text, step, total, limitExhausted }
+}
+
+/**
+ * Правки из итога задания, годные к показу: с ключом и значением-объектом.
+ *
+ * Итог приходит из службы как есть, и разбирается он здесь, а не в разметке:
+ * карточка правки не должна падать на записи, в которой значения нет.
+ */
+export function proposalsOf(result: { proposals?: unknown } | null | undefined): AgentProposal[] {
+  const список = Array.isArray(result?.proposals) ? result.proposals : []
+  return список.filter(
+    (п): п is AgentProposal =>
+      !!п &&
+      typeof п === 'object' &&
+      typeof (п as AgentProposal).key === 'string' &&
+      !!(п as AgentProposal).value &&
+      typeof (п as AgentProposal).value === 'object',
+  )
 }
 
 /**
@@ -122,5 +161,6 @@ export function changedKeys(
 ): string[] {
   const изИтога = Array.isArray(result?.filled) ? result.filled.filter((k) => !!k) : []
   if (изИтога.length) return изИтога
-  return Array.from(new Set(moves.map((m) => m.key)))
+  // Предложенные правки ничего не изменили, пока их не приняли.
+  return Array.from(new Set(moves.filter((m) => !m.proposed).map((m) => m.key)))
 }

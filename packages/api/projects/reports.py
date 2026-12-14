@@ -3,6 +3,7 @@ reports — отчёты работы: `/api/projects/{id}/reports`.
 
     GET    /api/projects/{id}/reports            200  отчёты работы (viewer)
     POST   /api/projects/{id}/reports            201  завести отчёт  (editor)
+    POST   /api/projects/{id}/reports/{run_id}/body 200  документ без тегов → тег текста (editor)
     DELETE /api/projects/{id}/reports/{run_id}   204  снести отчёт   (editor)
     GET    /api/reports?workspace_id=<ws>        200  отчёты пространства (viewer)
 
@@ -61,6 +62,14 @@ reports — отчёты работы: `/api/projects/{id}/reports`.
 `preview_artifact_id` той записи журнала, из которой прогон поставлен. Две
 отрисовки отличались бы шириной или разрешением, и по карточке было бы видно,
 каким путём сделан документ.
+
+**Документ без тегов — не тупик.** Чистый лист, DOCX без единого `{{тега}}`,
+оформленный образец без разметки — всё это законный вход. Такой документ
+получает в конце абзац `{{текст:Текст отчёта}}` (`Project.ensure_body_tag`):
+написанное в нём остаётся как есть, а текст отчёта — одно значение `markdown`,
+которое пишут руками или агентом и которое собирается тем же путём, что всякий
+тег. Делается это при заведении отчёта и при выборе бланка без тегов, а отчётам,
+заведённым до этого, — по кнопке на их экране (`…/reports/{run_id}/body`).
 
 **Удаление сносит документ, а не бланк.** Уходят значения, их версии и каталог
 сборки этого отчёта; приложенный к работе бланк остаётся на полке, а артефакты —
@@ -295,6 +304,22 @@ def развести(проект: orchestrator.Project, строки: list[Proj
         except orchestrator.OrchestratorError:
             беды.exception("работа %s: документ отчёта %s не завёлся",
                            проект.path, запись.id)
+            continue
+        дописать_текст(проект, запись.id)
+
+
+def дописать_текст(проект: orchestrator.Project, run_id: str = "") -> str:
+    """Документу отчёта без тегов — тег «текст отчёта». → ключ или пустая строка.
+
+    Беда здесь не роняет заведение отчёта: отчёт без тега текста — то, что было
+    до этой правки, и у его экрана есть кнопка, которая попробует ещё раз.
+    """
+    try:
+        return orchestrator.Project(проект.path, report=run_id).ensure_body_tag()
+    except Exception:                                        # noqa: BLE001
+        беды.exception("работа %s: тег текста отчёта %s не дописался",
+                       проект.path, run_id)
+        return ""
 
 
 def есть_каталог(проект: orchestrator.Project, run_id: str) -> bool:
@@ -335,12 +360,15 @@ def бланк_отчёта(s, проект: orchestrator.Project, project_id: s
 
     документ = orchestrator.Project(проект.path, report=run_id)
     try:
-        свой = документ.template_artifact()
+        свой = документ.template_origin()
     except orchestrator.OrchestratorError:
         return "", 0
+    дописан = свой != документ.template_artifact()
     for шаблон in шаблоны.шаблоны_проекта(s, project_id):
         if шаблон.sha256 == свой:
-            return шаблон.name, int(шаблон.tags)
+            # Бланку без тегов дописан тег текста: тегов в документе больше,
+            # чем в принесённом файле, и карточка называет настоящее число.
+            return шаблон.name, (1 if дописан else 0) + int(шаблон.tags)
     try:
         return "", len(документ.manifest().tags)
     except orchestrator.OrchestratorError:
@@ -467,8 +495,49 @@ def завести_отчёт(project_id: str, тело: ReportIn, request: Requ
             raise ApiError(BAD_TEMPLATE,
                            "Template cannot be used for this work", 400,
                            where="body.template_id") from None
+    # Чистый лист и бланк без единого тега — тоже отчёт: документ получает тег
+    # текста, и экран отчёта открывается с полем, а не с тупиком.
+    дописать_текст(проект, запись.id)
     бланк, тегов = бланк_отчёта(s, проект, p.id, запись.id)
     return карточка(запись, бланк=бланк, тегов=тегов)
+
+
+class BodyOut(BaseModel):
+    """Ответ «документ без тегов получил тег текста»."""
+
+    key: str = Field(description=("Key of the tag that holds the whole text of "
+                                  "the report; empty when the document already "
+                                  "had tags and nothing was added"))
+    added: bool = Field(description="Whether the tag was added just now")
+
+
+@router.post("/{run_id}/body", operation_id="add_report_body_tag",
+             response_model=BodyOut,
+             summary="Let a report without tags carry its whole text in one tag",
+             description=(
+                 "For a report whose document has no tags at all (a blank "
+                 "document or a plain DOCX), appends one markdown tag at the "
+                 "end of the document that holds the whole text of the "
+                 "report. Everything already in the document stays as it is. "
+                 "A document that has tags is left untouched and the answer "
+                 "says nothing was added. Editor role. 400 invalid_id, "
+                 "403 forbidden, 404 not_found, 409 in_trash."))
+def тег_текста(project_id: str, run_id: str, request: Request, s: SessionDep,
+               user: CurrentUser) -> dict:
+    """Отчёту, заведённому до тега текста, — тот же тег по кнопке его экрана."""
+    settings: Settings = настройки(request)
+    p = доступный(s, user, project_id, EDITOR)
+    запись = найти(s, p.id, run_id)
+    проект = открыть(p, settings)
+    try:
+        ключ = orchestrator.Project(проект.path,
+                                    report=запись.id).ensure_body_tag()
+    except orchestrator.OrchestratorError:
+        беды.exception("работа %s: тег текста отчёта %s не дописался",
+                       p.id, запись.id)
+        raise ApiError(BAD_TEMPLATE, "This report document cannot be read", 400,
+                       where="path.run_id") from None
+    return {"key": ключ, "added": bool(ключ)}
 
 
 @router.delete("/{run_id}", status_code=204,
