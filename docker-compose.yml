@@ -206,6 +206,15 @@ services:
       TARGET: "http://caddy:8080"
       DIFFICULTY: "4"
       SERVE_ROBOTS_TXT: "true"        # проверить по docs
+      # Префикс сайта: Anubis вписывает его в адреса своих скриптов и проверки,
+      # иначе за `KORITSU_BASE_PATH` они уходят в корень и отвечают 404.
+      BASE_PREFIX: "${KORITSU_BASE_PATH:-}"
+      # Cookie проверки Anubis по умолчанию `Secure` и `SameSite=None`; по HTTP
+      # (стенд на IP без TLS) браузер такую не сохраняет, и проверка идёт по
+      # кругу. Та же ручка, что `KORITSU_COOKIE_SECURE` у службы: с доменом и
+      # HTTPS стереть значение в `.env`, вернётся `true`.
+      COOKIE_SECURE: "${KORITSU_ANUBIS_COOKIE_SECURE:-true}"
+      COOKIE_SAME_SITE: "${KORITSU_ANUBIS_COOKIE_SAME_SITE:-None}"
     expose: ["8923"]
     restart: unless-stopped
     logging: *logging
