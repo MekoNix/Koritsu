@@ -10,6 +10,8 @@
  * У каждой формы стоит ссылка на место в службе, откуда она берётся.
  */
 
+import type { KeySource } from '@/features/settings/types'
+
 /**
  * Из чего сделан отчёт — им и различаются карточки одной ленты.
  *
@@ -149,13 +151,15 @@ export type ValueWritten = { key: string; version: number; source: string; at: s
 
 /**
  * `packages/api/keys/routes.py: поставщики()` — поставщики и что про них
- * известно. `has_key` — есть ли у человека рабочий ключ; ключ свой и другого не
- * бывает, поэтому ответ двоичный. `kind` отделяет модели от распознавания
- * рукописи, `model` несёт выбранную модель (пусто — умолчание пресета).
+ * известно. `has_key` — есть ли чем платить: своим ключом или общим ключом
+ * службы; `source` — чьим (`own`, `shared`, `null` — ничьим). `kind` отделяет
+ * модели от распознавания рукописи, `model` несёт модель, которой пойдёт
+ * прогон (пусто — умолчание пресета).
  */
 export type ProvidersBody = {
   providers: string[]
   has_key?: Partial<Record<string, boolean>>
+  source?: Partial<Record<string, KeySource | null>>
   kind?: Partial<Record<string, 'model' | 'ink'>>
   model?: Partial<Record<string, string>>
 }

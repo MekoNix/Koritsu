@@ -15,6 +15,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
 import { api, keys as cacheKeys, unwrap } from '@/api'
+import type { ProviderModels } from '@/features/settings/types'
 
 import type {
   AdminPlan,
@@ -26,6 +27,9 @@ import type {
   CreatedUser,
   SecurityEvent,
   SecurityEventsPage,
+  SharedKey,
+  SharedKeyPut,
+  SharedKeysPage,
   UserCreate,
   UserPatch,
 } from './types'
@@ -142,5 +146,96 @@ export function useSecurityEvents(
           }),
         )
       ).events,
+  })
+}
+
+// ── общие ключи службы ───────────────────────────────────────────────────────
+
+export function useSharedKeys(): UseQueryResult<SharedKeysPage> {
+  return useQuery({
+    queryKey: cacheKeys.admin.sharedKeys,
+    queryFn: () => unwrap<SharedKeysPage>(api.GET('/api/admin/shared-keys')),
+  })
+}
+
+/**
+ * Сбросить всё, что зависит от общего ключа: список админки и — у самого
+ * администратора, который тоже человек со своими настройками, — ответ
+ * поставщиков и списки моделей. Общий ключ меняет `has_key` и `source` у всех,
+ * у кого своего ключа нет, и у него в том числе.
+ */
+function сбросить_общее(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: cacheKeys.admin.all })
+  void qc.invalidateQueries({ queryKey: cacheKeys.keyProviders })
+  void qc.invalidateQueries({ queryKey: ['provider-models'] })
+}
+
+/**
+ * Завести, сменить общий ключ или сменить только его модель.
+ *
+ * Одна дверь на три дела, как и у службы: `key` задан — новый ключ, не задан —
+ * правится модель живого.
+ */
+export function useSetSharedKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ provider, body }: { provider: string; body: SharedKeyPut }) =>
+      unwrap<SharedKey>(
+        api.PUT('/api/admin/shared-keys/{provider}', {
+          params: { path: { provider } },
+          body,
+        }),
+      ),
+    onSuccess: () => сбросить_общее(qc),
+  })
+}
+
+export function useRevokeSharedKey() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (provider: string) =>
+      unwrap(
+        api.DELETE('/api/admin/shared-keys/{provider}', {
+          params: { path: { provider } },
+        }),
+      ),
+    onSuccess: () => сбросить_общее(qc),
+  })
+}
+
+/**
+ * Модели поставщика по общему ключу. Форма та же, что у списка моделей в
+ * настройках человека, — поэтому и выбирается модель тем же `ModelCombobox`.
+ */
+export function useSharedKeyModels(
+  provider: string,
+  enabled = true,
+): UseQueryResult<ProviderModels> {
+  return useQuery({
+    queryKey: cacheKeys.admin.sharedModels(provider),
+    enabled: !!provider && enabled,
+    staleTime: 30 * 60_000,
+    queryFn: () =>
+      unwrap<ProviderModels>(
+        api.GET('/api/admin/shared-keys/{provider}/models', {
+          params: { path: { provider } },
+        }),
+      ),
+  })
+}
+
+/** Перечитать список моделей мимо кэша службы: кнопка «обновить». */
+export function useRefreshSharedKeyModels() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (provider: string) =>
+      unwrap<ProviderModels>(
+        api.GET('/api/admin/shared-keys/{provider}/models', {
+          params: { path: { provider }, query: { refresh: true } },
+        }),
+      ),
+    onSuccess: (тело, provider) => {
+      qc.setQueryData(cacheKeys.admin.sharedModels(provider), тело)
+    },
   })
 }

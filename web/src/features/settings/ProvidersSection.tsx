@@ -7,11 +7,17 @@
  * моделью он работает и как это поменять. Поэтому строка одна на поставщика, и
  * в ней стоят все три ответа.
  *
- * **Ключ — условие, а не подробность.** Общего ключа службы больше нет: прогон
- * идёт на ключе самого человека, и поставщик без ключа не работает вовсе.
- * Отсюда две картины строки, а не оттенки одной: есть ключ — видно его хвост,
- * дату и выбор модели; нет ключа — видно поле ввода и больше ничего, потому что
- * выбирать модель нечем.
+ * **Ключ — условие, а не подробность.** Прогон идёт на ключе самого человека,
+ * а у кого своего нет — на общем ключе службы, если владелец завёл такой в
+ * админке. Отсюда три картины строки, а не оттенки одной:
+ *
+ * - свой ключ — видно его хвост, дату и выбор модели;
+ * - своего нет, есть общий (`source: "shared"`) — пометка «работает на общем
+ *   ключе службы», модель общего ключа строкой и поле, чтобы завести свой.
+ *   Выбора модели нет: модель — свойство ключа, а ключ не его. Про сам общий
+ *   ключ служба человеку не рассказывает ничего, и здесь его не видно;
+ * - нет никакого — поле ввода и больше ничего, потому что выбирать модель
+ *   нечем.
  *
  * **Модель спрашивается у поставщика.** Список приходит из
  * `GET /api/keys/{provider}/models`, то есть от него самого и по ключу этого же
@@ -79,6 +85,7 @@ export function ProvidersSection() {
                 <ProviderRow
                   provider={имя}
                   ключ={ключи.get(имя) ?? null}
+                  общий={поставщики.data?.source?.[имя] === 'shared'}
                   модель={поставщики.data?.model?.[имя] ?? ''}
                   onRevoke={() => setОтзываем(ключи.get(имя) ?? null)}
                 />
@@ -137,11 +144,14 @@ export function ProvidersSection() {
 function ProviderRow({
   provider,
   ключ,
+  общий,
   модель,
   onRevoke,
 }: {
   provider: string
   ключ: ModelKey | null
+  /** Своего ключа нет, а прогон пойдёт на общем ключе службы. */
+  общий: boolean
   модель: string
   onRevoke: () => void
 }) {
@@ -175,7 +185,7 @@ function ProviderRow({
   return (
     <div className="flex flex-col gap-s2 rounded-sm border border-line bg-surface-2 px-s3 py-s3">
       <div className="flex flex-wrap items-center gap-s2">
-        <Icon name="key" size={18} className={ключ ? 'text-ok' : 'text-muted'} />
+        <Icon name="key" size={18} className={ключ || общий ? 'text-ok' : 'text-muted'} />
         <span className="font-semibold text-ink-strong">{provider}</span>
         {ключ ? (
           <>
@@ -198,10 +208,18 @@ function ProviderRow({
               </Button>
             </div>
           </>
+        ) : общий ? (
+          <>
+            <Chip tone="ok">{t('settings.providers.shared')}</Chip>
+            <span className="text-xs text-muted">
+              {t('settings.providers.model')}: {модель || t('settings.providers.modelDefault')}
+            </span>
+          </>
         ) : (
           <Chip tone="muted">{t('settings.providers.noKey')}</Chip>
         )}
       </div>
+      {!ключ && общий && <p className="text-xs text-muted">{t('settings.providers.sharedHint')}</p>}
 
       {(!ключ || меняем) && (
         <div className="flex flex-wrap items-end gap-s2">
@@ -223,7 +241,11 @@ function ProviderRow({
             onClick={() => void записать()}
           >
             <Icon name="plus" size={16} />
-            {ключ ? t('settings.providers.replace') : t('settings.keys.add')}
+            {ключ
+              ? t('settings.providers.replace')
+              : общий
+                ? t('settings.providers.addOwn')
+                : t('settings.keys.add')}
           </Button>
         </div>
       )}
@@ -244,8 +266,10 @@ function ProviderRow({
                   // мгновение возвращается к прежнему и выглядит как «не
                   // сохранилось».
                   setСвежая(значение)
-                  выбрать.mutate({ provider, model: значение },
-                                 { onSettled: () => setСвежая(null) })
+                  выбрать.mutate(
+                    { provider, model: значение },
+                    { onSettled: () => setСвежая(null) },
+                  )
                 }}
               />
             </div>

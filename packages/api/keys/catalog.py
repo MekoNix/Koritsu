@@ -30,6 +30,14 @@ catalog — какие модели есть у поставщика. Спраш
 Ключ кэша — пара «человек и поставщик», а не один поставщик: ключи у людей
 разные, и у поставщика вроде OpenRouter список зависит от того, чей ключ
 спросил.
+
+**Своего ключа нет — спрашиваем общим.** `models` берёт ключ через
+`service.resolve_key`, то есть по тому же правилу, что и прогон: свой, иначе
+общий ключ службы. Человек на общем ключе видит список, которым работает
+служба. Админке список по общему ключу отдаёт `shared_models` — со своим местом
+в кэше. Смена общего ключа сбрасывает кэш целиком (`сбросить_кэш`): ответы,
+полученные на нём, лежат под ключами всех, кто на нём работает, и искать их по
+одному незачем.
 """
 from __future__ import annotations
 
@@ -53,7 +61,11 @@ from . import service
 # имени означали бы два места, где ключ можно забыть снять.
 ИМЯ_КЛЮЧА = "KORITSU_CATALOG_KEY"
 
-# {(user_id, provider): (когда, {"models": [...], "source": "provider"})}
+# Место общего ключа в кэше. Идентификаторы людей — uuid, и с этой строкой
+# не совпадают никогда.
+ОБЩИЙ_КЭШ = ":shared:"
+
+# {(user_id | ОБЩИЙ_КЭШ, provider): (когда, {"models": [...], "source": …})}
 _кэш: dict[tuple[str, str], tuple[float, dict]] = {}
 
 
@@ -89,15 +101,45 @@ def models(settings: Settings, s: Session, user_id: str, provider: str,
         # спрашивать у него список значило бы обещать экрану то, чего нет.
         return {"models": [], "source": "preset", "note": "ink"}
 
+    return _по_ключу(settings, (user_id, имя), имя,
+                     lambda: service.resolve_key(settings, s, user_id, имя),
+                     refresh=refresh)
+
+
+def shared_models(settings: Settings, s: Session, provider: str,
+                  *, refresh: bool = False) -> dict:
+    """Модели поставщика по общему ключу службы — для админки.
+
+    Форма ответа та же, что у `models`: владелец выбирает модель общего ключа
+    тем же полем, каким человек выбирает свою, и второй разбор ответа в сайте
+    был бы лишним. Нет общего ключа — `note: "no_key"` и имя из пресета.
+
+    Кэш свой, под отдельным ключом, а не под чьим-то `user_id`: список по
+    общему ключу не принадлежит ни одному человеку, и отдать его из кэша
+    человека, работающего на своём ключе, значило бы показать не тот список.
+    """
+    имя = service.check_shared_provider(provider)
+    return _по_ключу(settings, (ОБЩИЙ_КЭШ, имя), имя,
+                     lambda: service.shared_secret(s, settings, имя),
+                     refresh=refresh)
+
+
+def _по_ключу(settings: Settings, кэш: tuple[str, str], provider: str,
+              достать, *, refresh: bool) -> dict:
+    """Ответ из кэша или от поставщика. `достать()` расшифровывает ключ.
+
+    Ключ достаётся только при промахе кэша: расшифровка — не повод для
+    каждого открытия экрана.
+    """
     if not refresh:
-        лежит = _кэш.get((user_id, имя))
+        лежит = _кэш.get(кэш)
         if лежит and time.monotonic() - лежит[0] < КЭШ_С:
             return лежит[1]
 
-    ключ = service.resolve_key(settings, s, user_id, имя)
-    ответ = _спросить(settings, имя, ключ) if ключ else {
-        "models": _из_пресета(имя), "source": "preset", "note": "no_key"}
-    _кэш[(user_id, имя)] = (time.monotonic(), ответ)
+    ключ = достать()
+    ответ = _спросить(settings, provider, ключ) if ключ else {
+        "models": _из_пресета(provider), "source": "preset", "note": "no_key"}
+    _кэш[кэш] = (time.monotonic(), ответ)
     return ответ
 
 
@@ -217,4 +259,5 @@ def _ключ_в_окружении(spec, ключ: str):
             os.environ[spec.api_key_env] = прежнее
 
 
-__all__ = ["models", "сбросить_кэш", "забыть", "КЭШ_С"]
+__all__ = ["models", "shared_models", "сбросить_кэш", "забыть", "КЭШ_С",
+           "ОБЩИЙ_КЭШ"]

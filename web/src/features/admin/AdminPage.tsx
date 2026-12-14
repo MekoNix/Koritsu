@@ -6,9 +6,12 @@
  * по прямому адресу, а право проверяет `RequireAdmin` в `routes.tsx` — и, что
  * важнее, сама служба: весь `/api/admin` закрыт зависимостью `require_admin`.
  *
- * Вкладок пять, и первая — «Обзор» с графиками: администратор, открывший
+ * Вкладок шесть, и первая — «Обзор» с графиками: администратор, открывший
  * админку, первым делом спрашивает «что происходит», а не «покажи всех по
  * алфавиту». Список людей после этого никуда не делся — он второй.
+ *
+ * «Общие ключи» стоят после «Планов»: это тоже настройка того, на чём люди
+ * работают, а не наблюдение за машиной, как очередь и события безопасности.
  */
 import { NavLink, Outlet } from 'react-router-dom'
 
@@ -22,6 +25,7 @@ const TABS: readonly Tab[] = [
   { to: 'overview', key: 'overview', icon: 'chart' },
   { to: 'users', key: 'users', icon: 'users' },
   { to: 'plans', key: 'plans', icon: 'wallet' },
+  { to: 'shared-keys', key: 'sharedKeys', icon: 'key' },
   { to: 'queue', key: 'queue', icon: 'queue' },
   { to: 'security', key: 'security', icon: 'shield' },
 ]

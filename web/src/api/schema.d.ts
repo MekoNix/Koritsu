@@ -689,7 +689,7 @@ export interface paths {
         };
         /**
          * Providers that accept a key
-         * @description Lists the providers a key can be stored for. `has_key` says whether you have a working key for each one; a run goes on your own key and on no other, so a provider without a key cannot be used. `kind` says what the key is for: `model` pays for a model run, `ink` recognises handwriting on a board. `model` carries the model chosen for that provider, empty meaning the preset default. 401 unauthenticated.
+         * @description Lists the providers a key can be stored for. `has_key` says whether a run with that provider has a key to go on; `source` says whose: `own` is your key, `shared` is the service key the administrator set up for people without their own, null is none. Nothing of the shared key itself is ever returned here. `kind` says what the key is for: `model` pays for a model run, `ink` recognises handwriting on a board. `model` carries the model a run would use, empty meaning the preset default: your choice on your own key, the shared key's model on the shared one. 401 unauthenticated.
          */
         get: operations["list_key_providers"];
         put?: never;
@@ -733,7 +733,7 @@ export interface paths {
         };
         /**
          * Models this provider offers
-         * @description Asks the provider itself, with your key, which models it has and caches the answer for half an hour; `refresh=true` goes past the cache. `source` says where the list came from: `provider` answered, or `preset` when it did not, and the list is what we know without it, with `note` saying why. 400 unknown_provider, 401 unauthenticated.
+         * @description Asks the provider itself, with your key (or with the service's shared key when you have none), which models it has and caches the answer for half an hour; `refresh=true` goes past the cache. `source` says where the list came from: `provider` answered, or `preset` when it did not, and the list is what we know without it, with `note` saying why. 400 unknown_provider, 401 unauthenticated.
          */
         get: operations["list_provider_models"];
         put?: never;
@@ -1416,6 +1416,70 @@ export interface paths {
          * @description Spending in internal units per day, jobs of the period broken down by kind with the failed ones counted, registrations per day and how many people ran anything. Days are consecutive UTC days, empty ones included. 403 forbidden.
          */
         get: operations["admin_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shared provider keys of the service
+         * @description Lists the live shared keys: provider, chosen model, last four characters, when and by whom it was set. People without a key of their own for that provider run on it. The key itself is never returned. `providers` names those a shared key can be set for. 403 forbidden.
+         */
+        get: operations["admin_list_shared_keys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-keys/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or replace a shared provider key, or its model
+         * @description With `key`: stores it encrypted as the provider's shared key; the previous one is revoked. Without `key`: changes the model of the live shared key. `model` empty means the preset default; omitted, it is kept. The response carries the last four characters only. 400 unknown_provider, 400 invalid_key, 403 forbidden.
+         */
+        put: operations["admin_set_shared_key"];
+        post?: never;
+        /**
+         * Revoke a shared provider key
+         * @description Revokes the provider's shared key. People without a key of their own are refused with no_key from then on. No shared key answers alike. 400 unknown_provider, 403 forbidden.
+         */
+        delete: operations["admin_revoke_shared_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-keys/{provider}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models the provider offers on the shared key
+         * @description Asks the provider, with the shared key, which models it has; same shape and cache as GET /api/keys/{provider}/models. Without a shared key the list is the preset model with `note: no_key`. 400 unknown_provider, 403 forbidden.
+         */
+        get: operations["admin_shared_key_models"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8319,6 +8383,27 @@ export interface components {
              */
             stale: boolean;
         };
+        /**
+         * SharedKeyIn
+         * @description Тело `PUT /api/admin/shared-keys/{provider}`.
+         *
+         *     Оба поля необязательны, и это не небрежность: одна дверь делает три дела.
+         *     `key` задан — новый ключ (прежний отзывается); не задан — правится только
+         *     модель живого ключа. `model` не задан — при смене ключа модель переезжает
+         *     с прежнего, пустая строка — умолчание пресета.
+         */
+        SharedKeyIn: {
+            /**
+             * Key
+             * @description Provider API key; omit to keep the key
+             */
+            key?: string | null;
+            /**
+             * Model
+             * @description Model at the provider; empty is the preset default, omitted keeps the current one
+             */
+            model?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -11285,6 +11370,138 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_list_shared_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_set_shared_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_revoke_shared_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_shared_key_models: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

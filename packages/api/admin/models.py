@@ -57,6 +57,10 @@ REGISTRATION_RATE_LIMITED = "registration_rate_limited"
 RATE_LIMITED = "rate_limited"
 CSRF_FAILED = "csrf_failed"
 TOKEN_REVOKED = "token_revoked"
+# Общий ключ службы заведён или сменён / отозван владельцем в админке. В
+# подробностях — поставщик, и ни одного знака ключа.
+SHARED_KEY_SET = "shared_key_set"
+SHARED_KEY_REVOKED = "shared_key_revoked"
 
 
 class SecurityEvent(Base):
@@ -90,4 +94,5 @@ class SecurityEvent(Base):
 __all__ = ["SecurityEvent", "IP_LEN", "KIND_LEN", "LOGIN_FAILED",
            "ACCOUNT_LOCKED", "ACCOUNT_BLOCKED", "ACCOUNT_UNBLOCKED",
            "USER_CREATED_BY_ADMIN", "REGISTRATION_RATE_LIMITED",
-           "RATE_LIMITED", "CSRF_FAILED", "TOKEN_REVOKED"]
+           "RATE_LIMITED", "CSRF_FAILED", "TOKEN_REVOKED", "SHARED_KEY_SET",
+           "SHARED_KEY_REVOKED"]
