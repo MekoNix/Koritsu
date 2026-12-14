@@ -202,7 +202,7 @@ def _имя_файла_артефакта(сырое) -> str:
 # копия этого в каждом документе разошлась бы с оригиналом. Имени документа
 # здесь нет намеренно: как зовут отчёт, помнит журнал запусков, а `name` в
 # настройках — имя самой работы, и оно уезжает в собранный документ.
-НАСТРОЙКИ_ДОКУМЕНТА = ("template", "template_source", "created")
+НАСТРОЙКИ_ДОКУМЕНТА = ("template", "template_source", "template_base", "created")
 
 
 def _now() -> str:
@@ -702,10 +702,72 @@ class Project:
         # Пустой документ, построенный нами при создании, перестал быть нашим:
         # дальше это шаблон человека, и молча заменять его больше нельзя.
         settings["template_source"] = "given"
+        # Новый бланк — новая правда о том, из чего документ собран: прежняя
+        # «основа» (бланк до дописанного тега текста, `ensure_body_tag`) к нему
+        # отношения не имеет.
+        settings.pop("template_base", None)
         self.save_settings(settings)
         m = hokoku.manifest_from_template(bytes(template), base=основа)
         self.save_manifest(m)
         return self.manifest()
+
+    def ensure_body_tag(self) -> str:
+        """Документ без единого тега получает тег «текст отчёта». → его ключ или "".
+
+        Документ без тегов — законный вход: чистый лист (`template=None`),
+        принесённый DOCX без разметки, оформленный образец. Но заполнять в нём
+        нечего, и отчёт по нему превращался в тупик: ни поля для текста, ни
+        работы для агента. Здесь такой документ получает в конце абзац
+        `{{текст:Текст отчёта}}` (`hokoku.with_body_tag`) — всё, что в документе
+        уже было, остаётся как есть, а текст отчёта дописывается после него тем
+        же путём, что всякое значение `markdown`.
+
+        Есть хоть один живой тег — ничего не делается и возвращается пустая
+        строка: документ с разметкой человек размечал сам, и дописывать в него
+        что-то за его спиной нельзя.
+
+        Через `update_template`, а не мимо него: решения человека о прежних
+        тегах (промпты, значения тега «текст» от прошлого раза) переносятся тем
+        же правилом. Происхождение документа (`template_source`) сохраняется, а
+        артефакт бланка до правки запоминается как `template_base` — по нему
+        служба узнаёт в документе приложенный бланк (`template_origin`).
+        """
+        m = self.manifest()
+        if any(not spec.missing for spec in m.tags.values()):
+            return ""
+        settings = self.settings()
+        прежний = str(settings.get("template") or "")
+        if not прежний:
+            raise OrchestratorError("в проекте не назван шаблон (project.json → template)")
+        источник = settings.get("template_source") or "given"
+        основа = settings.get("template_base") or прежний
+        данные = hokoku.with_body_tag(self.resolve_artifact(прежний))
+        self.update_template(данные, template_name=self.artifact_name(прежний))
+        settings = self.settings()
+        settings["template_source"] = источник
+        settings["template_base"] = основа
+        self.save_settings(settings)
+        m = self.manifest()
+        spec = m.tags.get(hokoku.BODY_KEY)
+        if spec is not None and not spec.prompt:
+            spec.prompt = ("Весь текст отчёта в Markdown: разделы заголовками, "
+                           "абзацы, списки и таблицы по материалам работы и "
+                           "задаче человека.")
+            self.save_manifest(m)
+        return hokoku.BODY_KEY
+
+    def template_origin(self) -> str:
+        """Артефакт бланка, из которого документ сделан, — без дописанного тега текста.
+
+        Служба узнаёт приложенный бланк по хешу его байтов. Документ, которому
+        `ensure_body_tag` дописал абзац, собирается уже из других байтов, и без
+        этой двери выбранный человеком бланк переставал бы узнаваться в списке.
+        """
+        settings = self.settings()
+        art = settings.get("template_base") or settings.get("template")
+        if not art:
+            raise OrchestratorError("в проекте не назван шаблон (project.json → template)")
+        return str(art)
 
     # ── документы работы ────────────────────────────────────────────────────
     # Работа держит несколько документов: у каждого свой бланк, свои значения с
@@ -1056,6 +1118,10 @@ class Project:
         общие = self._read_json(os.path.join(self.path, "project.json"), {})
         свои = self._settings_path()
         if свои != os.path.join(self.path, "project.json"):
+            # Настройки документа берутся только его собственные: бланк корня
+            # (и его `template_base`) соседнему документу не принадлежат.
+            for ключ in НАСТРОЙКИ_ДОКУМЕНТА:
+                общие.pop(ключ, None)
             общие.update(self._read_json(свои, {}))
         return общие
 

@@ -14,6 +14,8 @@ export const AGENT = 'agent'
 export const EV_TEXT = 'text'
 /** Тег дописан и сохранён — это и есть «ход» агента наружу. */
 export const EV_TAG_CLOSED = 'tag_closed'
+/** Правка тега предложена, но не записана (режим `propose`). */
+export const EV_TAG_PROPOSED = 'tag_proposed'
 /** Сколько шагов сделано (`JobContext.progress`). */
 export const EV_PROGRESS = 'progress'
 /** Месяц кончился до старта; задание закрывается `failed`. */
@@ -28,6 +30,8 @@ export const EV_LIMIT = 'limit_exhausted'
  */
 export type AgentJobResult = {
   filled?: string[]
+  /** Правки режима `propose`: ничего из этого не записано, пока человек не примет. */
+  proposals?: AgentProposal[]
   outcome?: string
   ok?: boolean
   steps?: number
@@ -38,6 +42,18 @@ export type AgentJobResult = {
   task_chars?: number
 }
 
+/**
+ * Правка, которую агент предложил тегу. `base` — номер версии, поверх которой
+ * она сделана (`null` — тег был пуст): служба откажет `proposal_stale`, если
+ * тег успел измениться.
+ */
+export type AgentProposal = {
+  key: string
+  value: { type?: string; text?: string; [k: string]: unknown }
+  flags?: string[]
+  base: number | null
+}
+
 /** Тело `payload` задания `agent`. */
 export type AgentPayload = {
   endpoint: string
@@ -46,6 +62,8 @@ export type AgentPayload = {
   overwrite: boolean
   /** В какой отчёт работы писать; пусто — в её единственный документ. */
   report: string
+  /** Режим правки: агент предлагает значения, человек принимает или отклоняет. */
+  propose: boolean
 }
 
 /** Потолок задачи в знаках (`ЗАДАЧА_МАКС` в обработчике службы). */

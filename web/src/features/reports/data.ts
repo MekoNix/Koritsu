@@ -339,6 +339,55 @@ export function useRollbackValue(projectId: string | undefined, report = '') {
   })
 }
 
+/**
+ * Принять правку, которую агент предложил тегу (`payload.propose`).
+ *
+ * Значение служба берёт из итога задания, а не из запроса: сайт называет только
+ * задание и тег. Принятая правка — обычная новая версия, и прежняя остаётся в
+ * истории; `previous` в ответе — её номер, по нему правку откатывают тем же
+ * возвратом (`useRollbackValue`). Тег успел измениться после предложения —
+ * `409 proposal_stale`, если не сказано `force`.
+ */
+export function useAcceptProposal(projectId: string | undefined, report = '') {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, jobId, force = false }: { key: string; jobId: string; force?: boolean }) =>
+      unwrap<{ key: string; version: VersionHead; previous: number | null }>(
+        api.POST('/api/projects/{project_id}/values/{key}/accept', {
+          params: { path: { project_id: projectId as string, key }, query: { report } },
+          body: { job_id: jobId, force },
+        }),
+      ),
+    onSuccess: (_answer, { key }) => {
+      void qc.invalidateQueries({ queryKey: keys.reports.tags(projectId ?? '', report) })
+      void qc.invalidateQueries({ queryKey: keys.reports.values(projectId ?? '', report) })
+      void qc.invalidateQueries({ queryKey: keys.reports.versions(projectId ?? '', report, key) })
+    },
+  })
+}
+
+/**
+ * Отчёту без единого тега — тег «текст отчёта» (`…/reports/{id}/body`).
+ *
+ * Новые отчёты получают его сами при заведении; это кнопка для тех, что
+ * заведены раньше, и для документа, у которого бланк сняли.
+ */
+export function useAddBodyTag(projectId: string | undefined, report: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      unwrap<{ key: string; added: boolean }>(
+        api.POST('/api/projects/{project_id}/reports/{run_id}/body', {
+          params: { path: { project_id: projectId as string, run_id: report } },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.projects.one(projectId ?? '') })
+      void qc.invalidateQueries({ queryKey: keys.projects.workspaceReportsAll })
+    },
+  })
+}
+
 // ── пресеты модели ───────────────────────────────────────────────────────────
 
 /**

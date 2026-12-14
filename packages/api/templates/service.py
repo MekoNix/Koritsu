@@ -383,7 +383,7 @@ def текущий_шаблон(проект, *, report: str = "") -> str:
     """
     try:
         return orchestrator.Project(проект.dir,
-                                    report=report).template_artifact()
+                                    report=report).template_origin()
     except Exception:                                        # noqa: BLE001
         return ""
 
@@ -435,9 +435,13 @@ def выбрать(s: Session, settings: Settings, project_id: str, катало
     шаблон = приложенный(s, project_id, template_id)
     данные = байты(settings, шаблон)
     try:
-        orchestrator.Project(каталог, report=report).update_template(
+        документ = orchestrator.Project(каталог, report=report)
+        документ.update_template(
             данные, manifest=манифест(settings, шаблон),
             template_name=шаблон.name)
+        # Бланк без единого тега — оформленный лист: текст отчёта встаёт после
+        # всего, что в нём есть, одним тегом (`Project.ensure_body_tag`).
+        документ.ensure_body_tag()
     except ApiError:
         raise
     except Exception:                                        # noqa: BLE001

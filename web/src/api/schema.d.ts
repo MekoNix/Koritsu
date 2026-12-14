@@ -636,6 +636,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/reports/{run_id}/body": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a report without tags carry its whole text in one tag
+         * @description For a report whose document has no tags at all (a blank document or a plain DOCX), appends one markdown tag at the end of the document that holds the whole text of the report. Everything already in the document stays as it is. A document that has tags is left untouched and the answer says nothing was added. Editor role. 400 invalid_id, 403 forbidden, 404 not_found, 409 in_trash.
+         */
+        post: operations["add_report_body_tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports": {
         parameters: {
             query?: never;
@@ -1170,6 +1190,26 @@ export interface paths {
          * @description Writes the chosen version again as a new one; nothing is deleted, so the answer carries a higher number than asked for. Editor role. 400 invalid_id, 403 forbidden, 404 not_found, 409 in_trash.
          */
         post: operations["rollback_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/values/{key}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an edit the agent proposed for one tag
+         * @description An agent job started with payload.propose does not write tag values: it leaves them in result.proposals. This writes the proposal for this tag as a new version (source=agent); the previous version stays in the history and can be brought back with rollback. The value is taken from the job, not from the request. If the tag has changed since the proposal was made the answer is 409 proposal_stale unless force is set. Editor role. 400 invalid_id, 400 invalid_value, 403 forbidden, 404 not_found, 409 in_trash, 409 proposal_stale.
+         */
+        post: operations["accept_value_proposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5192,6 +5232,22 @@ export interface components {
              */
             checked_at?: string | null;
         };
+        /**
+         * BodyOut
+         * @description Ответ «документ без тегов получил тег текста».
+         */
+        BodyOut: {
+            /**
+             * Key
+             * @description Key of the tag that holds the whole text of the report; empty when the document already had tags and nothing was added
+             */
+            key: string;
+            /**
+             * Added
+             * @description Whether the tag was added just now
+             */
+            added: boolean;
+        };
         /** Body_create_project */
         Body_create_project: {
             /** Workspace Id */
@@ -8428,6 +8484,23 @@ export interface components {
             stale: boolean;
         };
         /**
+         * AcceptIn
+         * @description Тело «принять правку агента»: какое задание её предложило.
+         */
+        AcceptIn: {
+            /**
+             * Job Id
+             * @description The agent job whose result carries the proposal (result.proposals)
+             */
+            job_id: string;
+            /**
+             * Force
+             * @description Accept even if the tag has changed since the proposal was made
+             * @default false
+             */
+            force: boolean;
+        };
+        /**
          * SharedKeyIn
          * @description Тело `PUT /api/admin/shared-keys/{provider}`.
          *
@@ -9910,6 +9983,38 @@ export interface operations {
             };
         };
     };
+    add_report_body_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyOut"];
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     list_workspace_reports: {
         parameters: {
             query: {
@@ -10948,6 +11053,47 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RollbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    accept_value_proposal: {
+        parameters: {
+            query?: {
+                /** @description Which report of this project to work with, by its run id (GET /api/projects/{id}/reports). A project carries several reports, each with its own template and its own tag values. Empty means the single document of the work. */
+                report?: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIn"];
             };
         };
         responses: {

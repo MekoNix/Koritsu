@@ -16,6 +16,7 @@ import { errorText } from '@/api'
 import { t as translate, useT } from '@/i18n'
 import { Chip, Icon, Progress, Spinner } from '@/ui'
 
+import { AgentProposals } from './AgentProposals'
 import { tagHref } from './context'
 import type { AgentRunState } from './useAgentRun'
 
@@ -113,14 +114,20 @@ export function AgentRunView({
         <ul className="flex flex-col gap-1">
           {run.moves.map((ход) => (
             <li key={ход.seq} className="flex items-center gap-s2 text-sm text-ink">
-              <Icon name="check" size={14} className="shrink-0 text-ok" />
+              <Icon
+                name={ход.proposed ? 'edit' : 'check'}
+                size={14}
+                className={ход.proposed ? 'shrink-0 text-agent' : 'shrink-0 text-ok'}
+              />
               <Link
                 to={tagHref(projectId, ход.key, report)}
                 className="truncate font-mono text-xs underline"
               >
                 {ход.key}
               </Link>
-              <span className="truncate text-xs text-muted">{t('agent.moves.tagFilled')}</span>
+              <span className="truncate text-xs text-muted">
+                {ход.proposed ? t('agent.moves.tagProposed') : t('agent.moves.tagFilled')}
+              </span>
             </li>
           ))}
         </ul>
@@ -136,6 +143,10 @@ export function AgentRunView({
       )}
 
       {run.limitExhausted && <p className="text-xs text-err">{t('agent.limit')}</p>}
+
+      {/* Правки режима «показывать перед записью»: «было — стало», принять,
+          отклонить, отменить принятое. */}
+      {!run.running && status === 'done' && <AgentProposals run={run} projectId={projectId} />}
 
       {/* Задание упало: тоста здесь нет (его даёт оболочка), но строка нужна —
           человек смотрит в панель, а не в угол экрана.
@@ -175,7 +186,9 @@ export function AgentRunView({
               {outcomeText(run.result.outcome) ? ` · ${outcomeText(run.result.outcome)}` : ''}
             </p>
           )}
-          {run.changed.length === 0 ? (
+          {run.changed.length === 0 && run.proposals.length > 0 ? (
+            <p className="text-xs text-muted">{t('agent.result.proposedOnly')}</p>
+          ) : run.changed.length === 0 ? (
             <p className="text-xs text-muted">{t('agent.result.none')}</p>
           ) : (
             <ul className="flex flex-wrap gap-1.5">

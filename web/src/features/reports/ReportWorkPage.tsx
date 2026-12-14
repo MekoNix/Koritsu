@@ -50,6 +50,7 @@ import {
   Icon,
   SkeletonLines,
   Textarea,
+  useToast,
 } from '@/ui'
 import { ExportDialog } from '@/features/projects/ExportDialog'
 import { MaterialsPanel } from '@/features/projects/MaterialsPanel'
@@ -61,6 +62,7 @@ import { TagEditor } from './TagEditor'
 import { TagList } from './TagList'
 import { TemplatesPanel } from './TemplatesPanel'
 import {
+  useAddBodyTag,
   useDefaultEndpoint,
   useProjectReports,
   useProjectTags,
@@ -106,6 +108,8 @@ export function ReportWorkPage() {
   // переживает работу. Задание отдельного тега — другое поле, в его карточке.
   const [runPrompt, setRunPrompt] = useState('')
 
+  const toast = useToast()
+  const addBody = useAddBodyTag(projectId, runId)
   const fill = useFill(projectId, endpoint, runId)
   const build = useBuild(projectId, runId)
 
@@ -182,9 +186,11 @@ export function ReportWorkPage() {
   }
 
   if ((список?.length ?? 0) === 0) {
-    // Работа без бланка: тегов нет и взяться им неоткуда. Не ошибка — законный
-    // случай (документ строится с нуля), но заполнять в нём нечего. Отсюда же
-    // и выход: бланк прикладывают прямо здесь, и тогда теги появляются.
+    // Документ без единого тега: чистый лист или DOCX без разметки. Не ошибка
+    // и не тупик — выходов два. Первый: писать без бланка — документ получает
+    // одно поле «текст отчёта» в конце (`…/reports/{id}/body`), и дальше это
+    // обычный тег: руками, моделью, агентом. Новые отчёты получают его сами;
+    // кнопка — для заведённых раньше. Второй: приложить бланк с тегами здесь же.
     return (
       <div className="flex flex-col gap-s4">
         <EmptyState
@@ -192,11 +198,28 @@ export function ReportWorkPage() {
           title={t('reports.work.noTemplateTitle')}
           text={t('reports.work.noTemplateText')}
           action={
-            <Button variant="secondary" asChild>
-              <Link to={`/reports?project=${encodeURIComponent(projectId)}`}>
-                {t('reports.work.toReports')}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap justify-center gap-s2">
+              {canEdit && (
+                <Button
+                  variant="primary"
+                  loading={addBody.isPending}
+                  onClick={() =>
+                    addBody.mutate(undefined, {
+                      onSuccess: () => void tags.refetch(),
+                      onError: (e) => toast.fail(e),
+                    })
+                  }
+                >
+                  <Icon name="edit" size={16} />
+                  {t('reports.work.writeWithoutTags')}
+                </Button>
+              )}
+              <Button variant="secondary" asChild>
+                <Link to={`/reports?project=${encodeURIComponent(projectId)}`}>
+                  {t('reports.work.toReports')}
+                </Link>
+              </Button>
+            </div>
           }
         />
         <section className="rounded-md border border-line bg-surface p-s4">
@@ -358,7 +381,8 @@ export function ReportWorkPage() {
         </div>
       </Dialog>
 
-      {/* Шаблон здесь заведомо есть: экран без тегов до этого места не доходит. */}
+      {/* Шаблон здесь заведомо есть: экран без тегов до этого места не доходит
+          (документ без разметки к этому месту уже получил тег текста). */}
       <ExportDialog
         projectId={projectId}
         open={exporting}

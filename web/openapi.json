@@ -2080,6 +2080,58 @@
     }
    }
   },
+  "/api/projects/{project_id}/reports/{run_id}/body": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Let a report without tags carry its whole text in one tag",
+    "description": "For a report whose document has no tags at all (a blank document or a plain DOCX), appends one markdown tag at the end of the document that holds the whole text of the report. Everything already in the document stays as it is. A document that has tags is left untouched and the answer says nothing was added. Editor role. 400 invalid_id, 403 forbidden, 404 not_found, 409 in_trash.",
+    "operationId": "add_report_body_tag",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BodyOut"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/reports": {
    "get": {
     "tags": [
@@ -3736,6 +3788,82 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Rollback Value"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/values/{key}/accept": {
+   "post": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "Accept an edit the agent proposed for one tag",
+    "description": "An agent job started with payload.propose does not write tag values: it leaves them in result.proposals. This writes the proposal for this tag as a new version (source=agent); the previous version stays in the history and can be brought back with rollback. The value is taken from the job, not from the request. If the tag has changed since the proposal was made the answer is 409 proposal_stale unless force is set. Editor role. 400 invalid_id, 400 invalid_value, 403 forbidden, 404 not_found, 409 in_trash, 409 proposal_stale.",
+    "operationId": "accept_value_proposal",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Key"
+      }
+     },
+     {
+      "name": "report",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "Which report of this project to work with, by its run id (GET /api/projects/{id}/reports). A project carries several reports, each with its own template and its own tag values. Empty means the single document of the work.",
+       "default": "",
+       "title": "Report"
+      },
+      "description": "Which report of this project to work with, by its run id (GET /api/projects/{id}/reports). A project carries several reports, each with its own template and its own tag values. Empty means the single document of the work."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcceptIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Accept Value Proposal"
         }
        }
       }
@@ -16888,6 +17016,27 @@
     "title": "BoardOut",
     "description": "Доска наружу: запись журнала плюс то, что видно на её карточке."
    },
+   "BodyOut": {
+    "properties": {
+     "key": {
+      "type": "string",
+      "title": "Key",
+      "description": "Key of the tag that holds the whole text of the report; empty when the document already had tags and nothing was added"
+     },
+     "added": {
+      "type": "boolean",
+      "title": "Added",
+      "description": "Whether the tag was added just now"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key",
+     "added"
+    ],
+    "title": "BodyOut",
+    "description": "Ответ «документ без тегов получил тег текста»."
+   },
    "Body_create_project": {
     "properties": {
      "workspace_id": {
@@ -22351,6 +22500,27 @@
     ],
     "title": "SessionOut"
    },
+   "AcceptIn": {
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "title": "Job Id",
+      "description": "The agent job whose result carries the proposal (result.proposals)"
+     },
+     "force": {
+      "type": "boolean",
+      "title": "Force",
+      "description": "Accept even if the tag has changed since the proposal was made",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "job_id"
+    ],
+    "title": "AcceptIn",
+    "description": "Тело «принять правку агента»: какое задание её предложило."
+   },
    "SharedKeyIn": {
     "properties": {
      "key": {
@@ -22476,6 +22646,7 @@
   "personal_workspace",
   "project_exists",
   "project_required",
+  "proposal_stale",
   "quota_exceeded",
   "rate_limited",
   "run_failed",

@@ -183,10 +183,11 @@ describe('экран работы над отчётом', () => {
     expect(screen.queryByText(/осталось/)).not.toBeInTheDocument()
   })
 
-  it('проект без шаблона — пустое состояние, а не пустой список', async () => {
+  it('документ без тегов — не тупик: можно писать без тегов', async () => {
     vi.stubGlobal('fetch', служба([]))
     нарисовать()
-    expect(await screen.findByText('У этого проекта нет шаблона')).toBeInTheDocument()
+    expect(await screen.findByText('В документе нет тегов')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Писать без тегов/ })).toBeInTheDocument()
   })
 
   it('задание тега стоит рядом с полем, а не спрятано в настройках', async () => {

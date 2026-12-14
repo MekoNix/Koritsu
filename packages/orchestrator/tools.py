@@ -430,8 +430,13 @@ class ToolBox:
     """
 
     def __init__(self, project, run, *, parts, manifest=None, template=None,
-                 allowed=(), extra_flags=(), on_step=None, max_steps=None):
+                 allowed=(), extra_flags=(), on_step=None, max_steps=None,
+                 propose: bool = False):
         self.project = project
+        # Режим предложений: `set_tag` проверяет значение, но не пишет его, а
+        # кладёт в `proposals` — версию заводит человек, приняв правку.
+        self.propose = bool(propose)
+        self.proposals: dict = {}
         self.run = run
         self.manifest = manifest
         self.parts = parts
@@ -598,6 +603,8 @@ class ToolBox:
             return _DIAGRAM_WORDS[call.name] + (f" по {откуда}" if откуда else "")
         if call.name == "set_tag":
             ключ = payload.get("key") or self._args.get("key") or "?"
+            if self.propose:
+                return f"предложена правка тега «{ключ}»"
             return f"поставлено значение тега «{ключ}»"
         if call.name == "preview":
             return "проверен собранный отчёт"
@@ -836,15 +843,26 @@ class ToolBox:
         fill = fill_mod._accept(self.project, self.manifest, key, value,
                                 run=self.run, result=None, parts=self.parts,
                                 others={k: v for k, v in self._typed.items() if k != key},
-                                template=self.template, extra_flags=self.extra_flags)
+                                template=self.template, extra_flags=self.extra_flags,
+                                dry_run=self.propose)
         if not fill.ok:
             self.problems.extend(fill.problems)
             raise ToolError("rejected",
                             f"значение тега {key!r} не принято",
                             key=key,
                             problems=[p.message for p in fill.problems])
-        self.filled.append(key)
         self.problems.extend(fill.problems)
+        if self.propose:
+            # Последнее предложение по тегу заменяет прежнее: человеку
+            # показывается одна правка на тег — то, на чём модель остановилась.
+            self.proposals[key] = {"value": fill.value, "flags": list(fill.flags)}
+            parsed = fill_mod._parse(self.project, fill.value)
+            if parsed is not None:
+                self._typed[key] = parsed
+            return {"ok": True, "key": key, "proposed": True,
+                    "note": "правка показана человеку: он примет её или отклонит",
+                    "problems": [p.message for p in fill.problems]}
+        self.filled.append(key)
         parsed = fill_mod._parse(self.project, value)
         if parsed is not None:
             # Поставленное значение становится соседом для следующих проверок:

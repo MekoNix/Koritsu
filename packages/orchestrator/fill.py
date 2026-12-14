@@ -324,7 +324,8 @@ def _tag_of_stream(project, manifest, key, value_json, run, *, typed, seen,
 # ── общее: проверка и запись ─────────────────────────────────────────────────
 
 def _accept(project, manifest, key: str, value_json: dict, *, run, result, parts,
-            others: dict, template, stop: str = "", extra_flags=()) -> TagFill:
+            others: dict, template, stop: str = "", extra_flags=(),
+            dry_run: bool = False) -> TagFill:
     """Значение модели → проверки → версия. Общий хвост **всех трёх** уровней.
 
     Порядок проверок содержательный и меняться не должен: сначала `wire`
@@ -338,6 +339,11 @@ def _accept(project, manifest, key: str, value_json: dict, *, run, result, parts
     канала (`tools.operator_channel_gate`). Параметр, а не второй путь записи:
     инструмент `set_tag` обязан быть этой самой функцией, иначе защита правки
     человека, версии и `source` разойдутся на первой же правке.
+
+    `dry_run=True` — все те же проверки, но без записи: так агент **предлагает**
+    правку (`fill_agent(propose=True)`), а версию заводит человек, приняв её.
+    Проверки те же самые, чтобы человеку не показали правку, которую потом
+    нельзя будет принять.
     """
     stop = stop or (result.stop if result is not None else "")
     usage = llm.usage_of(result) if result is not None else {}
@@ -368,6 +374,9 @@ def _accept(project, manifest, key: str, value_json: dict, *, run, result, parts
                        problems=problems)
 
     flags = [*extra_flags] + [f"{p.code}: {p.message}" for p in problems]
+    if dry_run:
+        return TagFill(key=key, ok=True, value=value_json, flags=flags,
+                       problems=problems, stop=stop, usage=usage)
     version = project.set_value(
         key, value_json, source="agent", run=run.id, flags=flags,
         meta={"endpoint": run.endpoint,

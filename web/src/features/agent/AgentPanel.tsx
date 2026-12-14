@@ -74,9 +74,14 @@ export function AgentPanel() {
   const me = useMe()
   const [overwrite, setOverwrite] = useState<boolean | null>(null)
   const переписывать = overwrite ?? me.data?.agent_overwrite ?? false
+  // Показывать ли правки перед записью. Над экраном отчёта — да по умолчанию:
+  // там агента зовут править текст, и правка без «было — стало» уезжала бы в
+  // документ вслепую. Вне отчёта — прежнее поведение: агент заполняет сам.
+  const [propose, setPropose] = useState<boolean | null>(null)
+  const предлагать = propose ?? !!report
 
   // Прогон — на верхнем уровне: он обязан пережить закрытие панели.
-  const run = useAgentRun(projectId, endpoint, переписывать, report)
+  const run = useAgentRun(projectId, endpoint, переписывать, report, предлагать)
 
   if (своя) return null
 
@@ -121,6 +126,8 @@ export function AgentPanel() {
             onTask={setTask}
             overwrite={переписывать}
             onOverwrite={setOverwrite}
+            propose={предлагать}
+            onPropose={setPropose}
             run={run}
           />
         </RadixDialog.Content>
@@ -142,6 +149,9 @@ type BodyProps = {
   onTask: (task: string) => void
   overwrite: boolean
   onOverwrite: (value: boolean) => void
+  /** Режим правки: агент предлагает, человек принимает или отклоняет. */
+  propose: boolean
+  onPropose: (value: boolean) => void
   run: AgentRunState
 }
 
@@ -161,6 +171,8 @@ function PanelBody({
   onTask,
   overwrite,
   onOverwrite,
+  propose,
+  onPropose,
   run,
 }: BodyProps) {
   const t = useT()
@@ -244,12 +256,26 @@ function PanelBody({
         <label className="flex items-center gap-s2 text-xs text-muted">
           <input
             type="checkbox"
-            checked={overwrite}
+            checked={propose}
             disabled={занято}
-            onChange={(e) => onOverwrite(e.target.checked)}
+            onChange={(e) => onPropose(e.target.checked)}
           />
-          {t('agent.overwrite')}
+          {t('agent.propose')}
         </label>
+
+        {/* Защита ручных правок нужна, только когда агент пишет сам: в режиме
+            правки каждую правку смотрит человек. */}
+        {!propose && (
+          <label className="flex items-center gap-s2 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={overwrite}
+              disabled={занято}
+              onChange={(e) => onOverwrite(e.target.checked)}
+            />
+            {t('agent.overwrite')}
+          </label>
+        )}
 
         <div className="flex items-center gap-s2">
           {run.running ? (

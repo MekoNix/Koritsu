@@ -4,6 +4,7 @@ routes — история значений и возврат к прошлой �
     GET  …/values/{key}/versions        200  все версии тега, старые сверху
     GET  …/values/{key}/versions/{n}    200  шапка версии и само значение
     POST …/values/{key}/rollback        200  вернуть версию {n} (роль editor)
+    POST …/values/{key}/accept          200  принять правку агента (роль editor)
     GET  …/blocks?run=                  200  текущий список блоков решения
     GET  …/blocks/versions              200  все версии списка
     GET  …/blocks/versions/{n}          200  шапка версии и сами блоки
@@ -29,6 +30,15 @@ routes — история значений и возврат к прошлой �
 (`projects/routes.py`): смотреть историю может всякий, кто видит проект, а
 менять то, что покажется в отчёте, — только тот, кому доверили писать.
 
+**Правка агента принимается здесь же** (`…/values/{key}/accept`). Агент в
+режиме правки (`payload.propose`) значений не пишет, а оставляет их в итоге
+задания (`result.proposals`); человек видит «было — стало» и принимает правку.
+Значение берётся из итога задания, а не из тела запроса: клиент называет только
+задание и тег, и выдать свою строку за написанное моделью (`source="agent"`) он
+не может. Принятая правка — обычная новая версия, прежняя остаётся в истории и
+возвращается тем же `rollback`. Тег успел измениться после предложения —
+`409 proposal_stale`, если человек не сказал `force`.
+
 Коды отказа: `404 not_found` — нет проекта, нет тега или нет такой версии
 (одинаково: «версии 7 у тега нет» — тоже «не найдено», и различать это статусом
 нечем); `403 forbidden` — роли мало; `409 in_trash` — проект в корзине.
@@ -42,7 +52,11 @@ import orchestrator
 
 from ..db import SessionDep
 from ..errors import ApiError, NOT_FOUND
-from ..projects.routes import ОТЧЁТ, РЕШЕНИЕ, доступный, настройки, открыть
+from ..ids import check_id
+from ..jobs.models import DONE, Job
+from ..jobs.registry import AGENT
+from ..projects.routes import (ОТЧЁТ, РЕШЕНИЕ, доступный, настройки, открыть,
+                               проверить_форму)
 from ..workspaces.deps import CurrentUser
 from ..workspaces.service import EDITOR, VIEWER
 
@@ -112,6 +126,66 @@ def вернуть(project_id: str, key: str, тело: RollbackIn, request: Req
     except orchestrator.OrchestratorError as беда:
         raise ApiError(NOT_FOUND, str(беда), 404, where="body.n") from None
     return {"key": шапка.key, "version": _шапка(шапка), "restored_from": тело.n}
+
+
+PROPOSAL_STALE = "proposal_stale"
+
+
+class AcceptIn(BaseModel):
+    """Тело «принять правку агента»: какое задание её предложило."""
+
+    job_id: str = Field(description=("The agent job whose result carries the "
+                                     "proposal (result.proposals)"))
+    force: bool = Field(default=False, description=(
+        "Accept even if the tag has changed since the proposal was made"))
+
+
+@router.post("/values/{key}/accept", operation_id="accept_value_proposal",
+             summary="Accept an edit the agent proposed for one tag",
+             description=(
+                 "An agent job started with payload.propose does not write tag "
+                 "values: it leaves them in result.proposals. This writes the "
+                 "proposal for this tag as a new version (source=agent); the "
+                 "previous version stays in the history and can be brought "
+                 "back with rollback. The value is taken from the job, not "
+                 "from the request. If the tag has changed since the proposal "
+                 "was made the answer is 409 proposal_stale unless force is "
+                 "set. Editor role. 400 invalid_id, 400 invalid_value, "
+                 "403 forbidden, 404 not_found, 409 in_trash, "
+                 "409 proposal_stale."))
+def принять(project_id: str, key: str, тело: AcceptIn, request: Request,
+            s: SessionDep, user: CurrentUser, report: str = ОТЧЁТ) -> dict:
+    """Правку из итога задания агента — новой версией тега."""
+    проект = _проект(s, user, project_id, request, EDITOR, report)
+    задание = s.get(Job, check_id(тело.job_id, where="body.job_id"))
+    # Задание чужой работы, чужого отчёта или не агента — «не найдено»: правки
+    # в нём к этому тегу нет, и различать причины клиенту незачем.
+    if (задание is None or задание.project_id != project_id
+            or задание.kind != AGENT or задание.status != DONE
+            or str((задание.payload or {}).get("report") or "") != report):
+        raise ApiError(NOT_FOUND, "No such proposal", 404, where="body.job_id")
+    правка = next((п for п in (задание.result or {}).get("proposals") or ()
+                   if isinstance(п, dict) and п.get("key") == key), None)
+    if правка is None or not isinstance(правка.get("value"), dict):
+        raise ApiError(NOT_FOUND, "No such proposal", 404, where="path.key")
+    шапка = проект.head_version(key)
+    сейчас = None if шапка is None else шапка.n
+    if not тело.force and сейчас != правка.get("base"):
+        raise ApiError(PROPOSAL_STALE,
+                       "The tag has changed since the edit was proposed", 409,
+                       where="path.key")
+    проверить_форму(проект, правка["value"])
+    try:
+        версия = проект.set_value(
+            key, правка["value"], source="agent",
+            run=(задание.result or {}).get("run"),
+            flags=[str(f) for f in правка.get("flags") or ()],
+            meta={"endpoint": str((задание.payload or {}).get("endpoint") or ""),
+                  "job": задание.id, "accepted_by": user.id})
+    except orchestrator.OrchestratorError:
+        raise ApiError("invalid_value", "Tag value must be a JSON object", 400,
+                       where="body") from None
+    return {"key": версия.key, "version": _шапка(версия), "previous": сейчас}
 
 
 # ── версии списка блоков (живой режим) ───────────────────────────────────────

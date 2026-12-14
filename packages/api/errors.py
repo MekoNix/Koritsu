@@ -186,6 +186,7 @@ INTERNAL_MESSAGE = "Internal server error"
     "not_in_trash", "not_ready", "note_required", "nothing_to_add",
     "nothing_to_play", "parse_failed",
     "personal_workspace", "project_exists", "project_required",
+    "proposal_stale",
     "quota_exceeded", "rate_limited", "run_failed", "run_not_ready",
     "scene_conflict", "scene_stale", "scene_too_big",
     "shared_budget_exhausted", "source_conflict",

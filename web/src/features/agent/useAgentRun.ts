@@ -26,8 +26,24 @@ import { useToast } from '@/ui'
 import { useEnqueueJob } from '@/features/projects/data'
 
 import { useCancelJob } from './data'
-import { buildAgentPayload, changedKeys, readAgentStream, type AgentMove } from './stream'
-import { AGENT, type AgentJobResult } from './types'
+import {
+  buildAgentPayload,
+  changedKeys,
+  proposalsOf,
+  readAgentStream,
+  type AgentMove,
+} from './stream'
+import { AGENT, type AgentJobResult, type AgentProposal } from './types'
+
+/**
+ * Что человек решил о правке. Живёт в прогоне, а не в карточке: панель
+ * разбирается при закрытии, и принятая правка не должна снова стать «ждущей».
+ * `previous` — номер версии до принятия; по нему правку откатывают.
+ */
+export type ProposalDecision =
+  | { state: 'accepted'; previous: number | null; version: number }
+  | { state: 'rejected' }
+  | { state: 'undone' }
 
 export type AgentRunState = {
   /** Задание, которое панель показывает сейчас (идущее или последнее). */
@@ -48,6 +64,13 @@ export type AgentRunState = {
   result: AgentJobResult | null
   /** Какие теги изменились. */
   changed: string[]
+  /** Правки режима `propose`, ждущие решения человека. */
+  proposals: AgentProposal[]
+  /** Отчёт, в котором шёл прогон: правки принимаются в него, а не в открытый сейчас. */
+  runReport: string
+  /** Решения человека о правках этого прогона, по ключу тега. */
+  decisions: Record<string, ProposalDecision>
+  decide: (key: string, decision: ProposalDecision | null) => void
   /** Задача последнего прогона — её повторяет «перегенерировать». */
   lastTask: string
   /** Отказ постановки задания (лимит, нет ключа) — показывается в панели. */
@@ -62,6 +85,7 @@ export function useAgentRun(
   endpoint: string | null,
   overwrite: boolean,
   report = '',
+  propose = false,
 ): AgentRunState {
   const t = useT()
   const toast = useToast()
@@ -71,6 +95,18 @@ export function useAgentRun(
 
   const [jobId, setJobId] = useState<string | null>(null)
   const [lastTask, setLastTask] = useState('')
+  // Отчёт прогона запоминается при постановке: человек может уйти на соседний
+  // отчёт, пока агент работает, а правки принадлежат тому, где их просили.
+  const [runReport, setRunReport] = useState('')
+  const [decisions, setDecisions] = useState<Record<string, ProposalDecision>>({})
+  const decide = useCallback((key: string, decision: ProposalDecision | null) => {
+    setDecisions((было) => {
+      const стало = { ...было }
+      if (decision) стало[key] = decision
+      else delete стало[key]
+      return стало
+    })
+  }, [])
   const stream = useJobStream(jobId)
   // Чтобы не сбросить кэш проекта дважды: поток закрывается, карточка
   // перечитывается, и `done` становится истиной не один раз.
@@ -100,19 +136,21 @@ export function useAgentRun(
         {
           kind: AGENT,
           projectId,
-          payload: buildAgentPayload({ endpoint, task: текст, overwrite, report }),
+          payload: buildAgentPayload({ endpoint, task: текст, overwrite, report, propose }),
         },
         {
           onSuccess: (задание) => {
             закрыто.current = null
             setLastTask(текст)
+            setRunReport(report)
+            setDecisions({})
             setJobId(задание.id)
           },
           onError: (беда) => toast.fail(беда, t('agent.toast.startFailed')),
         },
       )
     },
-    [enqueue, endpoint, overwrite, projectId, report, toast, t],
+    [enqueue, endpoint, overwrite, projectId, report, propose, toast, t],
   )
 
   const regenerate = useCallback(() => поставить(lastTask), [поставить, lastTask])
@@ -135,6 +173,10 @@ export function useAgentRun(
     limitExhausted: разбор.limitExhausted,
     result,
     changed: changedKeys(result, разбор.moves),
+    proposals: proposalsOf(result),
+    runReport,
+    decisions,
+    decide,
     lastTask,
     startError: enqueue.error,
     start: поставить,
