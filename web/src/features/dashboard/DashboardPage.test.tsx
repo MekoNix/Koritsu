@@ -57,6 +57,22 @@ function json(body: unknown): Response {
  * пространстве имя работы и имя пространства сливаются, и проверять по ним, что
  * подпись стоит именно у строки виджета, нечестно.
  */
+// Лента отчётов пространства — для «Студии отчёта».
+const ОТЧЁТЫ = [
+  {
+    id: 'r-1',
+    project_id: 'p-1',
+    project_name: 'Курсовая',
+    name: 'Глава про кучу',
+    n: 1,
+    user_id: 'u-1',
+    created_at: '2026-12-01T10:00:00Z',
+    preview_artifact_id: null,
+    template_name: '',
+    tags: 1,
+  },
+]
+
 function служба(
   модули: { id: string; title: string; routes: string }[],
   пространство = ПРОСТРАНСТВО,
@@ -90,6 +106,8 @@ function служба(
         return Promise.resolve(json({ jobs: [] }))
       case '/api/notifications':
         return Promise.resolve(json({ notifications: [], unread_count: 0 }))
+      case '/api/reports':
+        return Promise.resolve(json(ОТЧЁТЫ))
       default:
         throw new Error(`тест не ждал запроса ${url.pathname}`)
     }
@@ -161,6 +179,14 @@ describe('лента дашборда', () => {
       await within(работы as HTMLElement).findByText('Лабораторная 4 — сортировки'),
     ).toBeVisible()
     expect(within(работы as HTMLElement).getByText('Кафедра ИУ7')).toBeVisible()
+  })
+
+  it('«Студия отчёта» ведёт прямо в студию последнего отчёта', async () => {
+    vi.stubGlobal('fetch', служба(ВСЕ_МОДУЛИ))
+    нарисовать()
+    const студия = await screen.findByRole('link', { name: 'Открыть «Глава про кучу» в студии' })
+    expect(студия).toHaveAttribute('href', '/reports/p-1/r-1/studio')
+    expect(screen.getByRole('button', { name: /Новый отчёт в студии/ })).toBeVisible()
   })
 
   it('здоровается ником, а почту показывает частично', async () => {

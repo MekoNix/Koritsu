@@ -24,6 +24,9 @@ import type {
   AdminQueue,
   AdminStats,
   AdminFilesPage,
+  AdminJobDetail,
+  AdminJobsFilter,
+  AdminJobsPage,
   AdminUser,
   AdminUserDeleted,
   AdminUserDetail,
@@ -362,4 +365,67 @@ export function userFileUrl(userId: string, path: string): string {
 
 export function userFilesArchiveUrl(userId: string): string {
   return withBase(`/api/admin/users/${encodeURIComponent(userId)}/files/archive`)
+}
+
+/** Как часто перезапрашивать задания, пока хоть одно ждёт или работает, мс. */
+export const JOBS_REFETCH_MS = 3000
+
+const ЖИВЫЕ = new Set(['queued', 'running'])
+
+/**
+ * Задания всех людей. Пока в выдаче есть ждущее или работающее — список
+ * перезапрашивается сам; всё закончилось — стоит, пока не спросят.
+ */
+export function useAdminJobs(filter: AdminJobsFilter): UseQueryResult<AdminJobsPage> {
+  return useQuery({
+    queryKey: cacheKeys.admin.jobs(filter),
+    queryFn: () =>
+      unwrap<AdminJobsPage>(
+        api.GET('/api/admin/jobs', {
+          params: {
+            query: {
+              status: filter.status && filter.status.length ? filter.status : undefined,
+              kind: filter.kind || undefined,
+              q: filter.q?.trim() || undefined,
+              user_id: filter.user_id || undefined,
+              since_hours: filter.since_hours || undefined,
+              limit: filter.limit ?? 100,
+            },
+          },
+        }),
+      ),
+    placeholderData: (prev) => prev,
+    refetchInterval: (query) =>
+      query.state.data?.jobs.some((j) => ЖИВЫЕ.has(j.status)) ? JOBS_REFETCH_MS : false,
+  })
+}
+
+/** Одно задание с событиями; живое — перезапрашивается само. */
+export function useAdminJob(jobId: string | null): UseQueryResult<AdminJobDetail> {
+  return useQuery({
+    queryKey: cacheKeys.admin.job(jobId ?? ''),
+    enabled: !!jobId,
+    queryFn: () =>
+      unwrap<AdminJobDetail>(
+        api.GET('/api/admin/jobs/{job_id}', { params: { path: { job_id: jobId ?? '' } } }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data && ЖИВЫЕ.has(query.state.data.status) ? JOBS_REFETCH_MS : false,
+  })
+}
+
+/** Остановить чужое задание. Служба пишет это в журнал безопасности. */
+export function useCancelAdminJob() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: string) =>
+      unwrap<AdminJobDetail>(
+        api.POST('/api/admin/jobs/{job_id}/cancel', { params: { path: { job_id: jobId } } }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin', 'jobs'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'job'] })
+      void qc.invalidateQueries({ queryKey: cacheKeys.admin.queue })
+    },
+  })
 }

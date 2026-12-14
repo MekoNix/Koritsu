@@ -58,6 +58,7 @@ import { canEditWorkspace, useMaterials, useProject, useWorkspace } from '@/feat
 import { runTitle } from '@/features/projects/format'
 
 import { PdfPreview } from './PdfPreview'
+import { OpenInStudioButton } from './StudioLaunch'
 import { TagEditor } from './TagEditor'
 import { TagList } from './TagList'
 import { TemplatesPanel } from './TemplatesPanel'
@@ -116,6 +117,11 @@ export function ReportWorkPage() {
   // Этот отчёт среди отчётов работы: из него берётся имя в заголовке. Список
   // общий с экраном выбора, второго запроса за одной строкой здесь нет.
   const отчёт = reports.data?.find((r) => r.id === runId)
+  // Отчёт для студии: названный в адресе, а без него (`/reports/:projectId`,
+  // работа с её собственным документом) — первый отчёт работы, который этот
+  // документ и забрал.
+  const отчёт_студии =
+    runId || ([...(reports.data ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0))[0]?.id ?? '')
   const заголовок = отчёт
     ? runTitle(t, { module: 'reports', name: отчёт.name, n: отчёт.n }, project.data?.name ?? '')
     : (project.data?.name ?? '')
@@ -214,6 +220,9 @@ export function ReportWorkPage() {
                   {t('reports.work.writeWithoutTags')}
                 </Button>
               )}
+              {отчёт_студии && (
+                <OpenInStudioButton projectId={projectId} runId={отчёт_студии} size="md" />
+              )}
               <Button variant="secondary" asChild>
                 <Link to={`/reports?project=${encodeURIComponent(projectId)}`}>
                   {t('reports.work.toReports')}
@@ -266,12 +275,12 @@ export function ReportWorkPage() {
             <Icon name="agent" size={16} />
             {t('reports.work.fillAll')}
           </Button>
-          {/* Студия: тот же отчёт документом из блоков и чат с агентом. Только
-              у названного отчёта — адрес студии называет его. */}
-          {runId && (
+          {/* Студия: тот же отчёт документом из блоков и чат с агентом. Адрес
+              студии называет отчёт: без него в адресе — первый отчёт работы. */}
+          {отчёт_студии && (
             <Button variant="secondary" title={t('studio.actionHint')} asChild>
               <Link
-                to={`/reports/${encodeURIComponent(projectId)}/${encodeURIComponent(runId)}/studio`}
+                to={`/reports/${encodeURIComponent(projectId)}/${encodeURIComponent(отчёт_студии)}/studio`}
               >
                 <Icon name="cards" size={16} />
                 {t('studio.action')}

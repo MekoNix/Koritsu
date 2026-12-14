@@ -6,6 +6,9 @@ routes — админка службы: `/api/admin`.
     PATCH /api/admin/users/{user_id}  200  план, лимиты, права, блокировка
     GET   /api/admin/plans            200  справочник планов: потолок и квота
     GET   /api/admin/queue            200  очередь: сколько ждёт, слоты, воркеры
+    GET   /api/admin/jobs             200  задания всех людей: фильтры, расход, студия
+    GET   /api/admin/jobs/{job_id}    200  одно задание с событиями
+    POST  /api/admin/jobs/{job_id}/cancel 200  остановить задание (журнал безопасности)
     GET   /api/admin/security         200  события безопасности, новые сверху
     GET   /api/admin/stats            200  расход, задания и регистрации по дням
     GET    /api/admin/shared-keys                     200  общие ключи служб
@@ -325,6 +328,64 @@ def сводка(s: SessionDep,
                              description="How many days back to count")) -> dict:
     """Ряды для графиков админки. Почему отдельным маршрутом — см. `service.сводка`."""
     return service.сводка(s, days=days)
+
+
+@router.get("/jobs", operation_id="admin_jobs",
+            summary="Jobs of everyone, newest first",
+            description=(
+                "Jobs in any state with who ran them, the work and report "
+                "they belong to, duration, provider spend and whether they "
+                "came from the report studio; counts per status under the "
+                "same filters; the job kinds seen. `q` matches email, "
+                "nickname, user id or job id. 400 unknown_job_status, "
+                "403 forbidden."))
+def задания(s: SessionDep,
+            status: list[str] | None = Query(None, description="Only these states"),
+            kind: str | None = Query(None, max_length=32),
+            user_id: str | None = Query(None, max_length=64),
+            project_id: str | None = Query(None, max_length=64),
+            q: str | None = Query(None, max_length=320),
+            since_hours: int | None = Query(None, ge=1, le=24 * 365),
+            limit: int = Query(100, ge=1, le=500)) -> dict:
+    """Строки очереди целиком — не только ждущие. См. `admin/jobs.py`."""
+    from ..jobs.service import check_status
+    from . import jobs as админ_задания
+
+    состояния = [check_status(x) for x in status or [] if x]
+    return админ_задания.список(s, status=состояния or None, kind=kind,
+                                 user_id=user_id, q=q, project_id=project_id,
+                                 since_hours=since_hours, limit=limit)
+
+
+@router.get("/jobs/{job_id}", operation_id="admin_job",
+            summary="One job with its events",
+            description=("The job card as in the list, its payload with long "
+                         "strings shortened, and its events in order. "
+                         "404 not_found, 403 forbidden."))
+def задание(job_id: str, s: SessionDep) -> dict:
+    from . import jobs as админ_задания
+
+    return админ_задания.одно(s, job_id)
+
+
+@router.post("/jobs/{job_id}/cancel", operation_id="admin_cancel_job",
+             summary="Stop someone's job",
+             description=("A waiting job is cancelled at once, a running one "
+                          "is asked to stop between steps. Written to the "
+                          "security log. 409 already_finished, 404 not_found, "
+                          "403 forbidden."))
+def отменить_задание(job_id: str, request: Request, s: SessionDep,
+                     admin_user: CurrentUser) -> dict:
+    from ..jobs.service import отменить
+    from . import jobs as админ_задания
+    from .models import ADMIN_JOB_CANCELLED
+
+    з = админ_задания.найти(s, job_id)
+    отменить(s, з)
+    _в_оба(request, ADMIN_JOB_CANCELLED, user=з.user_id, by=admin_user.id,
+           job=з.id, job_kind=з.kind)
+    s.commit()
+    return админ_задания.одно(s, з.id)
 
 
 # ── общие ключи службы ───────────────────────────────────────────────────────
@@ -667,6 +728,7 @@ def удалить_файл(user_id: str, request: Request, s: SessionDep,
     человек = users.человек(s, user_id)
     полный, отн = users.путь_файла(request.app.state.settings, человек, path)
     os.unlink(полный)
+    users.снести_спутники(полный, отн)
     _в_оба(request, ADMIN_FILE_DELETED, user=человек.id, by=admin_user.id,
            path=отн)
     return Response(status_code=204)

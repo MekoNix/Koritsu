@@ -5,7 +5,7 @@
  * Ссылки — только от корня админки (`ADMIN_HOME`): область сидит на `*`, и
  * относительный адрес дописался бы к открытому.
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useT } from '@/i18n'
@@ -37,6 +37,7 @@ import {
   userFileUrl,
   userFilesArchiveUrl,
 } from './api'
+import { JobsPanel } from './JobsPanel'
 import { userStatus } from './table'
 import type { AdminFile, AdminUserDetail } from './types'
 import { LlmSpendCard, UserDialog } from './UserDialog'
@@ -325,31 +326,7 @@ function UserView({ data, onChanged }: { data: AdminUserDetail; onChanged: () =>
 
       <FilesCard userId={user.id} disabled={стёрт} />
 
-      <Card title={t('admin.userPage.jobs')}>
-        {data.jobs.length === 0 ? (
-          <Empty />
-        ) : (
-          <Table
-            head={[
-              t('admin.userPage.col.created'),
-              t('admin.userPage.col.kind'),
-              t('admin.userPage.col.state'),
-              t('admin.userPage.col.units'),
-            ]}
-          >
-            {data.jobs.map((j) => (
-              <tr key={j.id}>
-                <td className={`${TD} whitespace-nowrap`}>{formatMoment(j.created_at)}</td>
-                <td className={`${TD} font-mono text-xs`}>{j.kind}</td>
-                <td className={`${TD} font-mono text-xs`}>{j.status}</td>
-                <td className={`${TD} text-right font-mono text-xs`}>
-                  {formatUnits(j.spent_units)}
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Card>
+      <JobsPanel userId={user.id} title={t('admin.userPage.jobs')} />
 
       <UserDialog
         user={editing ? user : null}
@@ -387,6 +364,47 @@ function Table({ head, children }: { head: string[]; children: ReactNode }) {
   )
 }
 
+/** Группа строки в таблице файлов: работа + сборка или работа + вид. */
+function группа(f: AdminFile): string {
+  return `${f.project_id ?? ''}|${f.build ? `b:${f.build.job_id}` : `k:${f.kind}`}`
+}
+
+function сравнить_файлы(a: AdminFile, b: AdminFile): number {
+  const работа = (a.project_name ?? '\uffff').localeCompare(b.project_name ?? '\uffff', 'ru')
+  if (работа !== 0) return работа
+  if (a.project_id !== b.project_id) return (a.project_id ?? '').localeCompare(b.project_id ?? '')
+  // Сборки — впереди прочего и новые сверху.
+  if (!!a.build !== !!b.build) return a.build ? -1 : 1
+  if (a.build && b.build && a.build.job_id !== b.build.job_id)
+    return (b.build.built_at ?? '').localeCompare(a.build.built_at ?? '')
+  if (a.kind !== b.kind) return a.kind.localeCompare(b.kind)
+  const роль = (f: AdminFile) => ['docx', 'pdf', 'preview'].indexOf(f.build?.role ?? '')
+  return роль(a) - роль(b) || a.path.localeCompare(b.path)
+}
+
+function подпись_группы(
+  t: (k: string, v?: Record<string, string | number>) => string,
+  f: AdminFile,
+) {
+  if (!f.build) return t(`admin.files.kind.${f.kind}`)
+  const отчёт =
+    f.build.report_name ||
+    (f.build.report_n ? t('admin.files.reportN', { n: f.build.report_n }) : '')
+  const when = formatMoment(f.build.built_at)
+  return отчёт
+    ? t('admin.files.buildOf', { report: отчёт, when })
+    : t('admin.files.build', { when })
+}
+
+/** Вид файла по-человечески: у артефакта — что внутри, а не «артефакт». */
+function вид_файла(t: (k: string) => string, f: AdminFile): string {
+  if (f.kind !== 'artifact') return t(`admin.files.kind.${f.kind}`)
+  if (f.build?.role && ['docx', 'pdf', 'preview'].includes(f.build.role))
+    return t(`admin.files.role.${f.build.role}`)
+  if (f.content_type) return f.content_type.toUpperCase()
+  return t('admin.files.kind.artifact')
+}
+
 function FilesCard({ userId, disabled }: { userId: string; disabled: boolean }) {
   const t = useT()
   const toast = useToast()
@@ -396,11 +414,13 @@ function FilesCard({ userId, disabled }: { userId: string; disabled: boolean }) 
   const [internal, setInternal] = useState(false)
   const [confirm, setConfirm] = useState<AdminFile | null>(null)
 
+  // Работа → сборка (новые сверху) → прочее по виду: так собранные отчёты
+  // читаются комплектом DOCX + PDF + превью, а не россыпью хэшей.
   const rows = useMemo(
     () =>
-      (files.data?.files ?? []).filter((f) =>
-        kind ? f.kind === kind : internal || f.kind !== 'internal',
-      ),
+      (files.data?.files ?? [])
+        .filter((f) => (kind ? f.kind === kind : internal || f.kind !== 'internal'))
+        .sort(сравнить_файлы),
     [files.data, kind, internal],
   )
 
@@ -470,45 +490,64 @@ function FilesCard({ userId, disabled }: { userId: string; disabled: boolean }) 
             '',
           ]}
         >
-          {rows.map((f) => (
-            <tr key={f.path}>
-              <td className={TD}>
-                <span className="block break-all text-ink-strong">{f.label ?? f.name}</span>
-                <span className="block break-all font-mono text-[11px] text-muted">{f.path}</span>
-              </td>
-              <td className={TD}>
-                <Chip tone={f.kind === 'internal' ? 'muted' : 'info'}>
-                  {t(`admin.files.kind.${f.kind}`)}
-                </Chip>
-              </td>
-              <td className={TD}>{f.project_name ?? '—'}</td>
-              <td className={`${TD} whitespace-nowrap font-mono text-xs`}>{formatBytes(f.size)}</td>
-              <td className={`${TD} whitespace-nowrap`}>{formatMoment(f.modified_at)}</td>
-              <td className={`${TD} whitespace-nowrap text-right`}>
-                <Button asChild variant="ghost" size="sm" iconOnly>
-                  <a
-                    href={userFileUrl(userId, f.path)}
-                    download
-                    aria-label={t('admin.files.download')}
-                    title={t('admin.files.download')}
+          {rows.map((f, i) => (
+            <Fragment key={f.path}>
+              {группа(f) !== (i > 0 ? группа(rows[i - 1] as AdminFile) : null) && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="border-b border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink"
                   >
-                    <Icon name="download" size={16} />
-                  </a>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  disabled={disabled}
-                  aria-label={t('admin.files.delete')}
-                  title={t('admin.files.delete')}
-                  onClick={() => setConfirm(f)}
-                  className="text-err"
-                >
-                  <Icon name="trash" size={16} />
-                </Button>
-              </td>
-            </tr>
+                    <Icon
+                      name={f.build ? 'file' : 'folder'}
+                      size={12}
+                      className="mr-1 inline text-muted"
+                    />
+                    {f.project_name ?? t('admin.files.noProject')}
+                    {' · '}
+                    {подпись_группы(t, f)}
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <td className={TD}>
+                  <span className="block break-all text-ink-strong">{f.label ?? f.name}</span>
+                  <span className="block break-all font-mono text-[11px] text-muted">{f.path}</span>
+                </td>
+                <td className={TD}>
+                  <Chip tone={f.kind === 'internal' ? 'muted' : 'info'}>{вид_файла(t, f)}</Chip>
+                </td>
+                <td className={TD}>{f.project_name ?? '—'}</td>
+                <td className={`${TD} whitespace-nowrap font-mono text-xs`}>
+                  {formatBytes(f.size)}
+                </td>
+                <td className={`${TD} whitespace-nowrap`}>{formatMoment(f.modified_at)}</td>
+                <td className={`${TD} whitespace-nowrap text-right`}>
+                  <Button asChild variant="ghost" size="sm" iconOnly>
+                    <a
+                      href={userFileUrl(userId, f.path)}
+                      download
+                      aria-label={t('admin.files.download')}
+                      title={t('admin.files.download')}
+                    >
+                      <Icon name="download" size={16} />
+                    </a>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    disabled={disabled}
+                    aria-label={t('admin.files.delete')}
+                    title={t('admin.files.delete')}
+                    onClick={() => setConfirm(f)}
+                    className="text-err"
+                  >
+                    <Icon name="trash" size={16} />
+                  </Button>
+                </td>
+              </tr>
+            </Fragment>
           ))}
         </Table>
       )}

@@ -29,6 +29,7 @@ import { ModuleWidgets } from './ModuleWidgets'
 import { MyWorksWidget } from './MyWorksWidget'
 import { NotificationsWidget } from './NotificationsWidget'
 import { StatsWidget } from './StatsWidget'
+import { StudioWidget } from './StudioWidget'
 import { UsageWidget } from './UsageWidget'
 import { WordToPdfWidget } from './WordToPdfWidget'
 
@@ -48,6 +49,7 @@ function timeOfDay(hour: number): 'night' | 'morning' | 'day' | 'evening' {
  * умолчанию и ширина каждой, здесь — что в ней нарисовано.
  */
 const КЛЕТКИ: readonly Cell[] = [
+  { id: 'studio', node: <StudioWidget /> },
   { id: 'clock', node: <ClockWidget /> },
   { id: 'wordToPdf', node: <WordToPdfWidget /> },
   { id: 'usage', node: <UsageWidget /> },

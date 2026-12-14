@@ -27,6 +27,7 @@
 
 /** Имена клеток ленты в порядке по умолчанию. */
 export const КЛЕТКИ = [
+  'studio',
   'clock',
   'wordToPdf',
   'usage',
@@ -45,6 +46,7 @@ export type CellId = (typeof КЛЕТКИ)[number]
  * ширину с собой.
  */
 export const ШИРИНА: Record<CellId, string> = {
+  studio: 'sm:col-span-6 lg:col-span-12',
   clock: 'lg:col-span-3',
   wordToPdf: 'lg:col-span-3',
   usage: 'sm:col-span-6 lg:col-span-6',

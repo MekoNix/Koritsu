@@ -239,6 +239,10 @@ export const keys = {
     user: (userId: string) => ['admin', 'user', userId] as const,
     /** Файлы человека на томе: `GET /api/admin/users/{id}/files`. */
     userFiles: (userId: string) => ['admin', 'user-files', userId] as const,
+    /** Задания всех людей: `GET /api/admin/jobs` с фильтрами. */
+    jobs: (filter: object) => ['admin', 'jobs', filter] as const,
+    /** Одно задание с событиями: `GET /api/admin/jobs/{id}`. */
+    job: (jobId: string) => ['admin', 'job', jobId] as const,
   },
   // Схемы. Ключи свои, а не чужие `projects.*`, намеренно: под теми
   // лежат формы проектов, и гасить их своим списком схем значило бы сбрасывать

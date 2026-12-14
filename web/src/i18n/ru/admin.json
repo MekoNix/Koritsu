@@ -336,7 +336,7 @@
     "showInternal": "Показать служебные",
     "kind": {
       "material": "материал",
-      "artifact": "собранный файл",
+      "artifact": "артефакт",
       "upload": "загрузка",
       "template": "шаблон",
       "avatar": "аватар",
@@ -355,6 +355,16 @@
     "deleteTitle": "Удалить файл?",
     "deleteConfirm": "Файл «{name}» будет удалён с тома. Вернуть его нельзя.",
     "internalWarn": "Это служебный файл работы: без него работа может перестать открываться.",
-    "deleted": "Файл удалён"
+    "deleted": "Файл удалён",
+    "role": {
+      "docx": "DOCX отчёта",
+      "pdf": "PDF отчёта",
+      "preview": "превью PNG"
+    },
+    "build": "Сборка {when}",
+    "buildOf": "{report} · сборка {when}",
+    "reportN": "Отчёт {n}",
+    "noProject": "Вне работ",
+    "otherFiles": "{kind}"
   }
 }

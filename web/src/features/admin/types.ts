@@ -300,6 +300,19 @@ export type AdminFile = {
   modified_at: string
   project_id: string | null
   project_name: string | null
+  /** Что внутри артефакта по первым байтам: `docx`, `pdf`, `png`, … */
+  content_type?: string | null
+  /** Какая сборка положила артефакт (по строкам заданий `build`). */
+  build?: AdminFileBuild | null
+}
+
+export type AdminFileBuild = {
+  job_id: string
+  report_id: string | null
+  report_name: string | null
+  report_n: number | null
+  built_at: string | null
+  role: 'docx' | 'pdf' | 'preview' | string
 }
 
 /** Тело `GET /api/admin/users/{user_id}/files`. */
@@ -311,4 +324,76 @@ export type AdminUserDeleted = {
   user_id: string
   removed: Record<string, number>
   others_projects: number
+}
+
+export type AdminJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+/** Расход поставщика одним заданием (`llm_usage`), если задание звало модель. */
+export type AdminJobUsage = {
+  provider: string
+  model: string
+  key_source: string
+  calls: number
+  input_tokens: number
+  output_tokens: number
+  cost_micros: number
+  cost_usd: number
+  budget_stopped: boolean
+}
+
+/** Строка `GET /api/admin/jobs`: задание любого человека. */
+export type AdminJobRow = {
+  id: string
+  kind: string
+  status: AdminJobStatus | string
+  project_id: string | null
+  progress: { step?: number; total?: number; note?: string } | null
+  result: Record<string, unknown> | null
+  error: { code?: string; message?: string } | null
+  spent_units: number
+  cancel_requested: boolean
+  created_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  user: { id: string; email: string | null; nickname: string | null }
+  project_name: string | null
+  project_module: string | null
+  report_id: string | null
+  report_name: string | null
+  /** Реплика студии отчёта (`report_chat_messages.job_id`). */
+  studio: boolean
+  duration_s: number | null
+  wait_s: number | null
+  attempt: number
+  worker_id: string | null
+  heartbeat_at: string | null
+  usage: AdminJobUsage | null
+}
+
+export type AdminJobsPage = {
+  jobs: AdminJobRow[]
+  counts: Record<AdminJobStatus, number>
+  kinds: string[]
+}
+
+export type AdminJobEvent = {
+  seq: number
+  kind: string
+  data: Record<string, unknown>
+  at: string | null
+}
+
+/** Тело `GET /api/admin/jobs/{id}`. */
+export type AdminJobDetail = AdminJobRow & {
+  payload: Record<string, unknown>
+  events: AdminJobEvent[]
+}
+
+export type AdminJobsFilter = {
+  status?: AdminJobStatus[]
+  kind?: string
+  q?: string
+  user_id?: string
+  since_hours?: number
+  limit?: number
 }
