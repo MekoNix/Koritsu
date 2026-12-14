@@ -55,6 +55,12 @@ RUN_FAILED = "run_failed"
 
 # Потолок задачи от человека в знаках.
 ЗАДАЧА_МАКС = 15_000
+# Потолки разговора чата отчёта (`payload.history`, `payload.focus`). Историю
+# обрезает чат при постановке (`api/chat`), здесь — вторая проверка для
+# заданий, поставленных мимо него: старые реплики отбрасываются, а не режутся.
+ИСТОРИЯ_МАКС = 24_000
+ИСТОРИЯ_РЕПЛИК = 40
+ФОКУС_МАКС = 15_000
 
 
 def прогнать_агента(ctx) -> dict:
@@ -65,6 +71,8 @@ def прогнать_агента(ctx) -> dict:
         ключи = [str(k) for k in ключи]
     шагов = payload.get("max_steps")
     задача = _задача(payload)
+    история = _история(payload)
+    фокус = _фокус(payload)
 
     with Прогон(ctx) as прогон:
         ctx.progress(0, int(шагов or 0), note="agent")
@@ -76,7 +84,9 @@ def прогнать_агента(ctx) -> dict:
                 cancel=прогон.отмена, task=задача,
                 max_steps=int(шагов) if шагов else None,
                 overwrite=bool(payload.get("overwrite")),
-                propose=bool(payload.get("propose")))
+                propose=bool(payload.get("propose")),
+                history=история, focus=фокус,
+                on_step=lambda ход: прогон.ход({**ход, "stage": "agent"}))
         except orchestrator.OrchestratorError as беда:
             raise ApiError(AGENT_REFUSED, str(беда), 409,
                            where="body.payload") from None
@@ -132,6 +142,9 @@ def прогнать_агента(ctx) -> dict:
             "problems": len(итог.problems), "stop": итог.stop,
             "run": getattr(итог.run, "id", None),
             "task_chars": len(задача),
+            # Текст ответа модели — и в итоге: чат отчёта хранит его репликой
+            # агента, а поток видит только та вкладка, что смотрела на прогон.
+            "text": str(итог.text or "")[:ЗАДАЧА_МАКС],
             "key_source": прогон.источник,
             "proposals": предложения}
 
@@ -153,10 +166,50 @@ def _задача(payload: dict) -> str:
     return задача
 
 
+def _история(payload: dict) -> list[dict]:
+    """Прежние реплики чата из `payload.history`: последние, в пределах потолка.
+
+    Лишнее отбрасывается с начала — старые реплики, — а не режется посередине:
+    обрезанная реплика сказала бы модели не то, что было сказано.
+    """
+    сырое = payload.get("history")
+    if not isinstance(сырое, list):
+        return []
+    реплики = []
+    for r in сырое:
+        if not isinstance(r, dict):
+            continue
+        роль = "assistant" if r.get("role") == "assistant" else "user"
+        текст = str(r.get("text") or "").strip()
+        if текст:
+            реплики.append({"role": роль, "text": текст[:ЗАДАЧА_МАКС]})
+    реплики = реплики[-ИСТОРИЯ_РЕПЛИК:]
+    итого, оставить = 0, []
+    for r in reversed(реплики):
+        итого += len(r["text"])
+        if итого > ИСТОРИЯ_МАКС:
+            break
+        оставить.append(r)
+    return list(reversed(оставить))
+
+
+def _фокус(payload: dict) -> dict | None:
+    """Выбранный блок из `payload.focus` или `None`. Текст — по потолку."""
+    сырое = payload.get("focus")
+    if not isinstance(сырое, dict):
+        return None
+    текст = str(сырое.get("text") or "").strip()
+    if not текст:
+        return None
+    return {"tag": str(сырое.get("tag") or "")[:200],
+            "text": текст[:ФОКУС_МАКС]}
+
+
 def _зарегистрировать() -> None:
     """См. `fill_tag._зарегистрировать` — довод тот же."""
     register(AGENT, needs_secret=True)(прогнать_агента)
 
 
 __all__ = ["прогнать_агента", "_зарегистрировать", "AGENT_REFUSED",
-           "TASK_TOO_LONG", "RUN_FAILED", "ЗАДАЧА_МАКС"]
+           "TASK_TOO_LONG", "RUN_FAILED", "ЗАДАЧА_МАКС", "ИСТОРИЯ_МАКС",
+           "ИСТОРИЯ_РЕПЛИК", "ФОКУС_МАКС"]

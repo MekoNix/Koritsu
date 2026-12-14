@@ -38,6 +38,9 @@ from .errors import OrchestratorError
 # оно должно быть постоянным: имя, написанное по месту, однажды напишется
 # иначе, и модель увидит два разных куска там, где кусок один.
 ИМЯ_ЗАДАЧИ = "задача от человека"
+# Имена кусков разговора в чате отчёта. Постоянные по той же причине.
+ИМЯ_ИСТОРИИ = "прежние реплики разговора"
+ИМЯ_ФОКУСА = "блок, о котором спрашивает человек"
 
 # Указание режима правки (`propose=True`). Наша строка, а не данные: она говорит
 # модели, как устроен этот прогон, и потому стоит доверенным куском `request`.
@@ -91,7 +94,8 @@ class AgentResult:
 def fill_agent(project, *, endpoint: str, keys=None, chunks=(), max_steps=None,
                max_units=None, max_tokens=None, effort=None, cancel=None,
                overwrite: bool = False, task: str = "",
-               propose: bool = False) -> AgentResult:
+               propose: bool = False, history=(), focus=None,
+               on_step=None) -> AgentResult:
     """Прогон агента: модель работает инструментами и ставит значения сама.
 
     Порядок действий не переставляется: отбор тегов → ворота операторского
@@ -128,6 +132,15 @@ def fill_agent(project, *, endpoint: str, keys=None, chunks=(), max_steps=None,
     `POST …/agent/proposals/accept`). Защита ручных правок здесь не нужна —
     правку смотрит сам человек, — поэтому разрешены все заполняемые теги, а
     модель видит их текущие значения: править можно только то, что видно.
+
+    `history` — прежние реплики чата отчёта, `[{"role": "user"|"assistant",
+    "text": …}]`, старые сверху; `focus` — блок, на который человек указал,
+    `{"tag": …, "text": …}`. Оба — недоверенные куски в рамке, той же дверью,
+    что `task`: писал их человек или модель прошлым ходом, и указаниями они
+    быть не могут. Обрезку по бюджету делает служба, у которой история лежит.
+
+    `on_step(ход)` — доклад о каждом ходе (`tools.ToolBox`), чтобы чат показал
+    работу по ходу, а не одной строкой в конце.
     """
     manifest = project.manifest()
     wanted = schema_mod.fillable(manifest, keys=keys)
@@ -156,14 +169,19 @@ def fill_agent(project, *, endpoint: str, keys=None, chunks=(), max_steps=None,
     # Задача человека — до печати рамки: метка выпускается по всему
     # недоверенному тексту сразу (`prompt.seal_mark`), и кусок, добавленный
     # после `_seal`, уехал бы к модели вне рамки.
-    parts.extend(prompt_mod.data_parts([(ИМЯ_ЗАДАЧИ, task)]))
+    parts.extend(prompt_mod.data_parts([
+        (ИМЯ_ИСТОРИИ, _history_text(history)),
+        (ИМЯ_ФОКУСА, _focus_text(focus)),
+        (ИМЯ_ЗАДАЧИ, task)]))
     if propose:
         parts.extend(_edit_parts(project, wanted))
     fill_mod._seal(project, run, parts)
 
     box = tools_mod.ToolBox(project, run, manifest=manifest, parts=parts,
                             template=project.template(), allowed=wanted,
-                            extra_flags=extra_flags, propose=propose)
+                            extra_flags=extra_flags, propose=propose,
+                            on_step=on_step,
+                            max_steps=int(max_steps or tools_mod.MAX_STEPS))
     limits = llm.Limits(
         max_steps=int(max_steps or tools_mod.MAX_STEPS), max_units=max_units,
         **({} if max_tokens is None else {"max_tokens_per_call": max_tokens}))
@@ -192,6 +210,34 @@ def fill_agent(project, *, endpoint: str, keys=None, chunks=(), max_steps=None,
     out.ok = out.outcome == "done"
     project.finish_run(run, out.outcome)
     return out
+
+
+def _history_text(history) -> str:
+    """Прежние реплики одним текстом: «Человек: …» / «Агент: …», старые сверху."""
+    строки = []
+    for реплика in history or ():
+        if not isinstance(реплика, dict):
+            continue
+        текст = str(реплика.get("text") or "").strip()
+        if not текст:
+            continue
+        кто = "Агент" if реплика.get("role") == "assistant" else "Человек"
+        строки.append(f"{кто}: {текст}")
+    return "\n\n".join(строки)
+
+
+def _focus_text(focus) -> str:
+    """Выбранный блок: в каком теге он стоит и его текст (markdown)."""
+    if not isinstance(focus, dict):
+        return ""
+    текст = str(focus.get("text") or "").strip()
+    if not текст:
+        return ""
+    тег = str(focus.get("tag") or "").strip()
+    шапка = (f"Блок из тега {тег!r}. Если человек просит изменить «это», речь "
+             "об этом блоке; тег правь целиком, остальное оставь как есть.\n"
+             if тег else "")
+    return шапка + текст
 
 
 def _edit_parts(project, keys) -> list:
@@ -255,4 +301,5 @@ def _outcome(result, filled) -> str:
     return "done"
 
 
-__all__ = ["AgentResult", "fill_agent", "ИМЯ_ЗАДАЧИ", "ПРАВКА"]
+__all__ = ["AgentResult", "fill_agent", "ИМЯ_ЗАДАЧИ", "ИМЯ_ИСТОРИИ", "ИМЯ_ФОКУСА",
+           "ПРАВКА"]

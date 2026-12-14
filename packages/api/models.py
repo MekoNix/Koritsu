@@ -27,6 +27,7 @@ from .db import Base, Row
 # ── сюда подпакеты дописывают свои модули ────────────────────────────────────
 from .accounts.models import *    # noqa: F401,F403  — люди, сессии, токены
 from .admin.models import *       # noqa: F401,F403  — события безопасности
+from .chat.models import *        # noqa: F401,F403  — чат отчёта
 from .jobs.models import *       # noqa: F401,F403  — очередь и события
 from .tokens.models import *      # noqa: F401,F403  — внешние ключи
 from .keys.models import *        # noqa: F401,F403  — ключи моделей
