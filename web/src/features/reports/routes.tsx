@@ -7,6 +7,7 @@
  *     /reports/<работа>                 тот же экран без названного отчёта
  *     /reports/<работа>/new-live        новый отчёт из задания
  *     /reports/<работа>/live/<отчёт>    экран отчёта из задания
+ *     /reports/<работа>/<отчёт>/studio  студия: чат с агентом и документ блоками
  *
  * Главная показывает отчёты сразу, без выбора работы: человек приходит сюда за
  * тем, что он писал, и шаг «сначала выберите работу» стоял между ним и его
@@ -44,6 +45,7 @@ import { ОТЧЁТ_ИЗ_ЗАДАНИЯ } from '@/features/kadai/module'
 
 import { ReportWorkPage } from './ReportWorkPage'
 import { ReportsHomePage } from './ReportsHomePage'
+import { ReportStudioPage } from './studio/ReportStudioPage'
 
 export const reportsRoutes: RouteObject[] = [
   { path: 'reports', element: <ReportsHomePage /> },
@@ -55,4 +57,5 @@ export const reportsRoutes: RouteObject[] = [
   { path: 'reports/:projectId/new-live', element: <KadaiNewRunPage scope={ОТЧЁТ_ИЗ_ЗАДАНИЯ} /> },
   { path: 'reports/:projectId/live/:runId', element: <KadaiWorkPage scope={ОТЧЁТ_ИЗ_ЗАДАНИЯ} /> },
   { path: 'reports/:projectId/:runId', element: <ReportWorkPage /> },
+  { path: 'reports/:projectId/:runId/studio', element: <ReportStudioPage /> },
 ]
