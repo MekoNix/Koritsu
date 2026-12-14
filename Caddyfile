@@ -293,7 +293,7 @@ Disallow: /
 
 	# ── всё остальное: страницы сайта, через проверку работой ───────────────
 	handle {
-		reverse_proxy anubis:8923
+		reverse_proxy {$KORITSU_SITE_UPSTREAM:anubis:8923}
 	}
 }
 
@@ -320,9 +320,12 @@ Disallow: /
 	# знает префикс (`BASE_PREFIX` в compose) и пишет адреса с ним, а здесь эти
 	# адреса идут к нему как есть, **без** среза префикса: свои маршруты Anubis
 	# ищет вместе с ним. Стоит раньше `handle_path`, чтобы тот их не перехватил.
+	# Куда идут страницы сайта — `KORITSU_SITE_UPSTREAM`: умолчание Anubis, а
+	# `127.0.0.1:8080` — мимо него, прямо во внутренний блок `:8080` (Anubis
+	# выключен; сервис `anubis` тогда можно не поднимать).
 	@anubis_свои path {$KORITSU_BASE_PATH}/.within.website/*
 	handle @anubis_свои {
-		reverse_proxy anubis:8923
+		reverse_proxy {$KORITSU_SITE_UPSTREAM:anubis:8923}
 	}
 
 	# ── всё под префиксом ───────────────────────────────────────────────────

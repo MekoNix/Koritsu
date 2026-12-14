@@ -176,6 +176,9 @@ services:
       # же строку читает служба (в `.env`, у `api` и `worker`), и по ней она
       # отказывает админским маршрутам на чужом `Host`.
       KORITSU_ADMIN_DOMAIN: "${KORITSU_ADMIN_DOMAIN:-http://admin.koritsu.example}"
+      # Куда Caddy отдаёт страницы сайта: Anubis (умолчание) или `127.0.0.1:8080`
+      # мимо него. Anubis выключается этой строкой в `.env`, без правки файлов.
+      KORITSU_SITE_UPSTREAM: "${KORITSU_SITE_UPSTREAM:-anubis:8923}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
