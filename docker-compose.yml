@@ -181,6 +181,8 @@ services:
       # Куда Caddy отдаёт страницы сайта: Anubis (умолчание) или `127.0.0.1:8080`
       # мимо него. Anubis выключается этой строкой в `.env`, без правки файлов.
       KORITSU_SITE_UPSTREAM: "${KORITSU_SITE_UPSTREAM:-anubis:8923}"
+      KORITSU_ACME_EMAIL: "${KORITSU_ACME_EMAIL:-admin@koritsu.example}"
+      KORITSU_REDIRECT_FROM: "${KORITSU_REDIRECT_FROM:-http://redirect.koritsu.example}"
       KORITSU_ADMIN_PATH: "${KORITSU_ADMIN_PATH:-}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

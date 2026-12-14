@@ -298,6 +298,12 @@ Disallow: /
 	}
 }
 
+# Старые и запасные имена сайта (`www.`, голый IP) — постоянным перенаправлением
+# на `KORITSU_DOMAIN`. Список через запятую: `www.example.ru, http://203.0.113.7`.
+{$KORITSU_REDIRECT_FROM:http://redirect.koritsu.example} {
+	redir {$KORITSU_DOMAIN:http://koritsu.example}{uri} permanent
+}
+
 {$KORITSU_DOMAIN:http://koritsu.example} {
 	encode zstd gzip
 
