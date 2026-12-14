@@ -1,3 +1,5 @@
+import type { SharedKeySpend, SpendPart } from '@/api'
+
 /**
  * types — формы ответов админки. Служба объявляет их как `-> dict`, поэтому в
  * OpenAPI у них «объект произвольной формы»; здесь их прочтение, со ссылкой на
@@ -18,6 +20,11 @@ export type AdminUser = {
   bytes_used: number
   /** Расход за календарный месяц во внутренних единицах. */
   spent_units: number
+  /**
+   * Настоящий расход у поставщика за месяц (свой и общий ключ раздельно) и
+   * потолок общего ключа: `packages/api/runs/spend.py: сводка()`.
+   */
+  llm_spend?: SharedKeySpend | null
   email_confirmed: boolean
   created_at: string | null
   /** Аккаунт удалён (мягко) — человек убрал себя сам. */
@@ -89,7 +96,10 @@ export type UserPatch = {
   /** Только имя из справочника (`GET /api/admin/plans`); иное — `unknown_plan`. */
   plan?: string
   is_admin?: boolean
-  /** Заменяются целиком: не заданное поле — не «оставить», а «убрать». */
+  /**
+   * Заменяются целиком: не заданное поле — не «оставить», а «убрать».
+   * `shared_usd_monthly` — личный потолок общего ключа в долларах.
+   */
   limits?: Record<string, number>
   /** Заблокировать или разблокировать. Блокировка отзывает все сессии. */
   blocked?: boolean
@@ -147,3 +157,49 @@ export type SharedKeysPage = { providers: string[]; keys: SharedKey[] }
 
 /** Тело `PUT /api/admin/shared-keys/{provider}`. Не заданное — не трогается. */
 export type SharedKeyPut = { key?: string; model?: string }
+
+/** Итог месяца всей службы: `packages/api/runs/spend.py: итог_месяца()`. */
+export type SpendMonth = {
+  own: SpendPart
+  shared: SpendPart
+  /** Сколько людей запускало хоть что-то на общем ключе. */
+  shared_people: number
+  period_start: string
+}
+
+/** Тело `GET`/`PUT /api/admin/shared-budget`. */
+export type SharedBudget = {
+  default_cap_micros: number
+  /** Потолок общего ключа по умолчанию, $ в месяц. 0 — общего ключа нет. */
+  default_cap_usd: number
+  month: SpendMonth
+}
+
+/** Строка расхода одного задания: `packages/api/runs/models.py: LlmUsage.to_dict()`. */
+export type LlmUsageJob = {
+  job_id: string | null
+  project_id: string | null
+  kind: string
+  period_at: string | null
+  provider: string
+  model: string
+  key_source: string
+  calls: number
+  estimated_calls: number
+  unpriced_calls: number
+  input_tokens: number
+  cache_hit_tokens: number
+  output_tokens: number
+  cost_micros: number
+  cost_usd: number
+  /** Прогон остановлен потолком общего ключа посреди работы. */
+  budget_stopped: boolean
+}
+
+/** Тело `GET /api/admin/users/{user_id}/llm-usage`. */
+export type UserLlmUsage = {
+  user_id: string
+  summary: SharedKeySpend
+  months: ({ month: string } & Record<'own' | 'shared', SpendPart>)[]
+  jobs: LlmUsageJob[]
+}

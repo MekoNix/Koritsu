@@ -907,7 +907,7 @@ export interface paths {
         put?: never;
         /**
          * Put a job into the queue
-         * @description Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 403 forbidden, 404 not_found, 409 in_trash.
+         * @description Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 402 shared_budget_exhausted, 403 forbidden, 404 not_found, 409 in_trash.
          */
         post: operations["jobs_create"];
         delete?: never;
@@ -985,7 +985,7 @@ export interface paths {
         };
         /**
          * Your monthly limit and what you have spent
-         * @description The plan, its monthly cap in internal units, what you have spent since the first of the month and what is left, plus what one job of each kind costs. A job is refused with 402 limit_exhausted once its price no longer fits into what is left.
+         * @description The plan, its monthly cap in internal units, what you have spent since the first of the month and what is left, plus what one job of each kind costs. A job is refused with 402 limit_exhausted once its price no longer fits into what is left. `shared_key` is your spend at the provider this month in US dollars and tokens, own key and shared key apart, and your monthly cap on the shared key with what is left of it; a run on the shared key is refused with 402 shared_budget_exhausted once nothing is left.
          */
         get: operations["get_usage"];
         put?: never;
@@ -1480,6 +1480,50 @@ export interface paths {
          * @description Asks the provider, with the shared key, which models it has; same shape and cache as GET /api/keys/{provider}/models. Without a shared key the list is the preset model with `note: no_key`. 400 unknown_provider, 403 forbidden.
          */
         get: operations["admin_shared_key_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Default cap on the shared key and this month's spend
+         * @description The default monthly cap in US dollars on the shared provider key (used for people without a cap of their own; 0 means the shared key is not available), and what the service spent at the provider since the first of the month: tokens and dollars on the shared key and on people's own keys, and how many people ran on the shared key. 403 forbidden.
+         */
+        get: operations["admin_shared_budget"];
+        /**
+         * Set the default cap on the shared key
+         * @description Sets the default monthly cap in US dollars on the shared provider key. A cap set on a person's card is stronger. 400 invalid_value, 403 forbidden.
+         */
+        put: operations["admin_set_shared_budget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/llm-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person's provider spend by month and by job
+         * @description What one person spent at the provider: per calendar month for the last `months` months, own key and shared key apart, and the latest jobs that called a model with their tokens, dollars, model and key source. 404 not_found, 403 forbidden.
+         */
+        get: operations["admin_user_llm_usage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3359,7 +3403,7 @@ export interface paths {
         put?: never;
         /**
          * Put a job into the queue
-         * @description Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 403 forbidden, 404 not_found, 409 in_trash.
+         * @description Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 402 shared_budget_exhausted, 403 forbidden, 404 not_found, 409 in_trash.
          */
         post: operations["jobs_create_v1"];
         delete?: never;
@@ -7828,7 +7872,7 @@ export interface components {
             is_admin?: boolean | null;
             /**
              * Limits
-             * @description Per-user limit overrides, replaced as a whole; known keys: monthly_units, quota_bytes. Empty means defaults.
+             * @description Per-user limit overrides, replaced as a whole; known keys: monthly_units, quota_bytes, shared_usd_monthly (monthly cap in US dollars on the shared provider key; 0 means no shared key). Empty means defaults.
              */
             limits?: {
                 [key: string]: unknown;
@@ -8403,6 +8447,17 @@ export interface components {
              * @description Model at the provider; empty is the preset default, omitted keeps the current one
              */
             model?: string | null;
+        };
+        /**
+         * SharedBudgetIn
+         * @description Тело `PUT /api/admin/shared-budget`: потолок по умолчанию в долларах.
+         */
+        SharedBudgetIn: {
+            /**
+             * Default Cap Usd
+             * @description Monthly cap in US dollars on the shared provider key for people without a cap of their own; 0 means the shared key is not available to them
+             */
+            default_cap_usd: number;
         };
     };
     responses: never;
@@ -11501,6 +11556,108 @@ export interface operations {
             header?: never;
             path: {
                 provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_shared_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_set_shared_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedBudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_user_llm_usage: {
+        parameters: {
+            query?: {
+                months?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
             };
             cookie?: never;
         };

@@ -400,6 +400,13 @@ class Settings:
     # увести чужие ключи на чужой адрес, в `prod` обязана быть мертва по
     # устройству, а не по внимательности того, кто собирал окружение.
     llm_base_urls: dict = field(default_factory=dict)
+    # Цены поставщика, перекрывающие пресет: {имя пресета: [вход, вход из
+    # кэша, выход]}, USD за миллион токенов (`KORITSU_LLM_PRICE_<ПРЕСЕТ>`).
+    # Нужны ровно затем, чтобы учёт общего ключа (`runs.spend`) считал деньги
+    # и там, где пресет цены модели не знает (`deepseek-chat`), и чтобы новую
+    # цену поставщика владелец ставил строкой в `.env`, а не выкатом. Заданная
+    # цена — плоская, без часов пик: что написано, то и берётся.
+    llm_prices: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.data_dir:
@@ -516,6 +523,10 @@ class Settings:
             return None
         return self.llm_base_urls.get(str(preset).strip().lower()) or None
 
+    def llm_price(self, preset: str) -> list[float] | None:
+        """`[вход, вход из кэша, выход]` USD за миллион или `None` — как в пресете."""
+        return self.llm_prices.get(str(preset).strip().lower()) or None
+
     @property
     def parse_memory_bytes(self) -> int:
         """Потолок памяти разборщика в байтах — `resource.setrlimit` мегабайтов
@@ -609,6 +620,7 @@ class Settings:
             base_url=(get("BASE_URL") or "").strip(),
             admin_domain=(get("ADMIN_DOMAIN") or "").strip(),
             llm_base_urls=_адреса_моделей(env),
+            llm_prices=_цены_моделей(env),
         )
 
     @classmethod
@@ -646,6 +658,37 @@ def _адреса_моделей(env) -> dict:
     return {имя[len(начало):].lower(): (значение or "").strip()
             for имя, значение in env.items()
             if имя.startswith(начало) and (значение or "").strip()}
+
+
+def _цены_моделей(env) -> dict:
+    """`KORITSU_LLM_PRICE_<ПРЕСЕТ>=вход,кэш,выход` → {пресет: [три числа]}.
+
+    USD за миллион токенов, через запятую, в порядке страницы цен поставщика:
+    вход (промах кэша), вход из кэша, выход. Кэш можно оставить пустым
+    (`0.27,,1.10`) — тогда попадания в кэш стоят как обычный вход. Мусор —
+    отказ на старте: цена, понятая не так, — это потолок общего ключа, который
+    срабатывает не тогда, и заметили бы это по счёту поставщика.
+    """
+    начало = ПРЕФИКС + "LLM_PRICE_"
+    цены: dict = {}
+    for имя, значение in env.items():
+        if not имя.startswith(начало) or not (значение or "").strip():
+            continue
+        куски = [к.strip() for к in str(значение).split(",")]
+        if len(куски) != 3 or not куски[0] or not куски[2]:
+            raise ConfigError(f"{имя} — три числа через запятую: вход, вход из "
+                              f"кэша, выход (USD за 1M токенов), а не "
+                              f"{значение!r}")
+        try:
+            вход = float(куски[0])
+            выход = float(куски[2])
+            кэш = float(куски[1]) if куски[1] else вход
+        except ValueError:
+            raise ConfigError(f"{имя} — числа, а не {значение!r}") from None
+        if min(вход, кэш, выход) < 0:
+            raise ConfigError(f"{имя}: цена не может быть меньше нуля")
+        цены[имя[len(начало):].lower()] = [вход, кэш, выход]
+    return цены
 
 
 # Порты, которые срезаются всегда: 80 и 443 — это один и тот же сайт, по HTTP

@@ -77,6 +77,10 @@ class Backend:
     def __init__(self, spec: EndpointSpec, transport: Transport | None = None):
         self.spec = spec
         self._transport = transport
+        # Наблюдатель расхода (`registry.observe`): объект с `before(spec,
+        # request)` и `after(spec, usage, measured)`. Пусто — никто не смотрит,
+        # и поток идёт ровно так же, как шёл до появления наблюдателя.
+        self.observer = None
 
     # ── что обязан дать наследник ───────────────────────────────────────────
     def headers(self) -> dict:
@@ -187,6 +191,70 @@ class Backend:
     def stream(self, request: Request, cancel=None):
         """Главный путь: поток Chunk'ов. Всё остальное строится поверх.
 
+        Здесь же — единственная точка, через которую проходит **каждый** вызов
+        модели: и `api.generate_*`, и `api.stream_object`, и ход петли
+        инструментов. Поэтому наблюдатель расхода (`registry.observe`) сидит
+        здесь, а не в журнале: журнал пишется, только если вызывающий его
+        передал, а служба, считающая деньги по людям, не может зависеть от того,
+        не забыл ли его передать какой-нибудь оркестратор (см. `_наблюдать`).
+        """
+        наблюдатель = self.observer
+        if наблюдатель is None:
+            yield from self._stream(request, cancel, {})
+            return
+        # Отказ до вызова — исключением, тем же `LlmError`, что у `Limit.check`:
+        # вызывающие слоя (api, loop) уже умеют превращать его в исход с уже
+        # израсходованным, а вызова при этом не было, и денег он не стоил.
+        наблюдатель.before(self.spec, request)
+        yield from self._наблюдать(наблюдатель, request, cancel)
+
+    def _наблюдать(self, наблюдатель, request: Request, cancel):
+        """Поток с отчётом наблюдателю о расходе — при любом конце.
+
+        Обычный конец и отмена отдают кусок `usage`, и наблюдатель получает его
+        как есть. Два конца его не отдают, и оба стоят денег:
+
+        * поток **бросили** на середине (GeneratorExit в точке yield) — модель
+          прочитала промпт и писала ответ, пока её не перебили;
+        * поток **оборвался** бедой после того, как что-то уже пришло.
+
+        В обоих случаях наблюдателю уходит оценка (В.3) с `measured=False`.
+        Беда до первого куска (отказ по ключу, 4xx на открытии) не считается:
+        поставщик такой запрос не тарифицирует, и оценка по промпту записала
+        бы деньги, которых никто не платил.
+        """
+        состояние: dict = {"usage": Usage(), "raw_usage": {}, "stop": None,
+                           "text_chars": 0}
+        отчитались = False
+        пришло = False
+        try:
+            for chunk in self._stream(request, cancel, состояние):
+                пришло = True
+                if chunk.kind == "usage" and chunk.usage is not None and not отчитались:
+                    отчитались = True
+                    self._отчитаться(наблюдатель, chunk.usage)
+                yield chunk
+        finally:
+            if not отчитались and пришло:
+                self._отчитаться(наблюдатель,
+                                 self._estimate_usage(request, состояние))
+
+    def _отчитаться(self, наблюдатель, usage: Usage) -> None:
+        """Расход одного вызова наблюдателю. Его беда — не беда вызова.
+
+        Учёт обязан не ронять работу: модель уже ответила, деньги уже
+        потрачены, и потерять ответ из-за того, что не записалась строчка
+        расхода, — худший из двух исходов. Свою беду наблюдатель пишет в свой
+        журнал сам.
+        """
+        try:
+            наблюдатель.after(self.spec, usage)
+        except Exception:                                   # noqa: BLE001
+            pass
+
+    def _stream(self, request: Request, cancel, state: dict):
+        """Сам поток — см. `stream`.
+
         Отмена приходит сюда как Cancelled из транспорта и превращается в
         последний Chunk со stop=cancelled — вызывающий получает не исключение,
         а нормальный конец потока с уже накопленным usage. Деньги за
@@ -203,7 +271,11 @@ class Backend:
         что оборванный на середине ответ он запишет как законченный ход.
         """
         body = self.build_body(request, stream=True)
-        state = {"usage": Usage(), "raw_usage": {}, "stop": None, "text_chars": 0}
+        # Состояние приходит снаружи, а не заводится здесь: наблюдателю
+        # (`_наблюдать`) нужна та же длина текста, что копит поток, чтобы оценить
+        # брошенный на середине вызов.
+        state.update({"usage": Usage(), "raw_usage": {}, "stop": None,
+                      "text_chars": 0})
         try:
             events = self.open_events(body, cancel=cancel)
             for chunk in self.iter_stream(events, state):

@@ -83,10 +83,36 @@ class Prices:
     cache_read_per_mtok: float | None = None
     cache_write_per_mtok: float | None = None
     currency: str = "USD"
+    # Часы пик. У части поставщиков цена зависит от времени вызова: DeepSeek
+    # вне пика берёт вдвое меньше. Цены выше — **пиковые**, а вне пика они
+    # умножаются на `off_peak_factor`. Пик — дни недели `peak_weekdays`
+    # (0 — понедельник) и полуоткрытые промежутки часов UTC `peak_hours_utc`.
+    # Пусто (`off_peak_factor=None`) — цена от времени не зависит. Праздников
+    # поставщика слой не знает и считает их пиком: ошибка в эту сторону даёт
+    # переплату в учёте, а не недосчёт.
+    off_peak_factor: float | None = None
+    peak_hours_utc: tuple = ()
+    peak_weekdays: tuple = (0, 1, 2, 3, 4)
 
     def filled(self) -> bool:
         """Цены годны для счёта денег только если известны вход и выход."""
         return self.input_per_mtok is not None and self.output_per_mtok is not None
+
+    def factor_at(self, at=None) -> float:
+        """Множитель цены на момент `at` (datetime с поясом). Без момента — 1.
+
+        Без момента — пиковая цена, то есть полная: вызывающий, не сказавший,
+        когда был вызов, получает верхнюю границу, а не нижнюю.
+        """
+        if at is None or self.off_peak_factor is None:
+            return 1.0
+        import datetime as _dt                              # noqa: PLC0415
+
+        utc = at.astimezone(_dt.timezone.utc) if at.tzinfo else at
+        if utc.weekday() in self.peak_weekdays and any(
+                с <= utc.hour < до for с, до in self.peak_hours_utc):
+            return 1.0
+        return float(self.off_peak_factor)
 
     def as_snapshot(self) -> dict | None:
         """Снимок цены для записи в журнал (В.4).
@@ -102,6 +128,7 @@ class Prices:
             "cache_read_per_mtok": self.cache_read_per_mtok,
             "cache_write_per_mtok": self.cache_write_per_mtok,
             "currency": self.currency,
+            "off_peak_factor": self.off_peak_factor,
         }
 
 

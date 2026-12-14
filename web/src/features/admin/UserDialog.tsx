@@ -11,6 +11,12 @@
  * Иначе правка «поставь квоту» однажды сохранила бы месячный потолок, который
  * администратор как раз убирал.
  *
+ * **Потолок общего ключа — в долларах и тоже личный лимит** (`limits.
+ * shared_usd_monthly`). Пусто — потолок по умолчанию со вкладки «Общие
+ * ключи», ноль — общий ключ человеку недоступен. Рядом — сколько человек
+ * потратил у поставщика в этом месяце, на общем ключе и на своём, и история
+ * по месяцам и прогонам (`GET /api/admin/users/{id}/llm-usage`).
+ *
  * **Блокировка — отдельной кнопкой и с подтверждением, а не полем формы.**
  * Это не правка карточки, а действие: оно отзывает все сессии человека и
  * закрывает ему вход, и случиться от промаха по «Сохранить» не должно.
@@ -37,9 +43,16 @@ import {
   useToast,
 } from '@/ui'
 
-import { formatBytes, formatDate, formatUnits } from '@/features/settings/format'
+import {
+  formatBytes,
+  formatDate,
+  formatMoment,
+  formatTokens,
+  formatUnits,
+  formatUsd,
+} from '@/features/settings/format'
 
-import { useAdminPlans, usePatchAdminUser } from './api'
+import { useAdminPlans, usePatchAdminUser, useSharedBudget, useUserLlmUsage } from './api'
 import { userStatus } from './table'
 import type { AdminUser, UserPatch } from './types'
 
@@ -51,11 +64,19 @@ const optionalNumber = z
     message: '—',
   })
 
+/** Доллары: пусто — «по умолчанию», иначе неотрицательное число с точкой или
+ *  запятой и не больше шести знаков после неё (микродоллар). */
+const optionalUsd = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || /^\d{1,6}([.,]\d{1,6})?$/.test(v), { message: '—' })
+
 const schema = z.object({
   plan: z.string().trim().max(32),
   is_admin: z.boolean(),
   monthly_units: optionalNumber,
   quota_bytes: optionalNumber,
+  shared_usd_monthly: optionalUsd,
 })
 
 type Values = z.infer<typeof schema>
@@ -72,10 +93,17 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
   const plans = useAdminPlans()
   const [confirming, setConfirming] = useState(false)
   const blocked = user?.blocked_at != null
+  const бюджет = useSharedBudget()
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { plan: '', is_admin: false, monthly_units: '', quota_bytes: '' },
+    defaultValues: {
+      plan: '',
+      is_admin: false,
+      monthly_units: '',
+      quota_bytes: '',
+      shared_usd_monthly: '',
+    },
   })
   const { reset } = form
 
@@ -88,6 +116,7 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
       is_admin: user.is_admin,
       monthly_units: limitOf(user, 'monthly_units'),
       quota_bytes: limitOf(user, 'quota_bytes'),
+      shared_usd_monthly: limitOf(user, 'shared_usd_monthly'),
     })
   }, [user, reset])
 
@@ -111,6 +140,8 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
     const limits: Record<string, number> = {}
     if (values.monthly_units !== '') limits.monthly_units = Number(values.monthly_units)
     if (values.quota_bytes !== '') limits.quota_bytes = Number(values.quota_bytes)
+    if (values.shared_usd_monthly !== '')
+      limits.shared_usd_monthly = Number(values.shared_usd_monthly.replace(',', '.'))
     const body: UserPatch = { plan: values.plan, is_admin: values.is_admin, limits }
     try {
       await patch.mutateAsync({ userId: user.id, patch: body })
@@ -210,9 +241,27 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
                     error={form.formState.errors.quota_bytes?.message}
                     {...form.register('quota_bytes')}
                   />
+                  <Input
+                    label={t('admin.card.sharedCap')}
+                    inputMode="decimal"
+                    className="font-mono"
+                    placeholder={formatUsd(бюджет.data?.default_cap_usd ?? 0)}
+                    hint={t('admin.card.sharedCapHint', {
+                      usd: formatUsd(бюджет.data?.default_cap_usd ?? 0),
+                    })}
+                    error={
+                      form.formState.errors.shared_usd_monthly
+                        ? t('admin.card.sharedCapInvalid')
+                        : undefined
+                    }
+                    wrapperClassName="sm:col-span-2"
+                    {...form.register('shared_usd_monthly')}
+                  />
                 </div>
               </Card>
             </form>
+
+            <LlmSpendCard user={user} />
 
             <div className="flex flex-col">
               <Row label={t('admin.card.spent')}>
@@ -279,5 +328,144 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
         </p>
       </Dialog>
     </>
+  )
+}
+
+const TH =
+  'border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
+const TD = 'border-b border-line px-3 py-1.5 align-top'
+
+/**
+ * Деньги у поставщика: этот месяц (общий ключ против потолка, свой ключ) и
+ * история по месяцам и прогонам. Отдельным запросом, а не полем списка людей:
+ * история — это десятки строк на человека, и тащить её на всех ради одной
+ * открытой карточки незачем.
+ */
+function LlmSpendCard({ user }: { user: AdminUser }) {
+  const t = useT()
+  const история = useUserLlmUsage(user.id)
+  const сводка = история.data?.summary ?? user.llm_spend
+  if (!сводка) return null
+  const токены = (часть: typeof сводка.own) =>
+    t('admin.card.llmTokens', {
+      input: formatTokens(часть.input_tokens),
+      cache: formatTokens(часть.cache_hit_tokens),
+      output: formatTokens(часть.output_tokens),
+    })
+  const безЦены = сводка.own.unpriced_calls + сводка.shared.unpriced_calls
+
+  return (
+    <Card title={t('admin.card.llmTitle')}>
+      <div className="flex flex-col">
+        <Row label={t('admin.card.llmShared')}>
+          <span className="font-mono">{formatUsd(сводка.shared.cost_usd)}</span>
+          <span className="ml-s2 text-xs text-muted">{токены(сводка.shared)}</span>
+        </Row>
+        <Row label={t('admin.card.llmCap')}>
+          <span className="font-mono">{formatUsd(сводка.cap_usd)}</span>
+          <span className="ml-s2 text-xs text-muted">
+            {сводка.cap_personal ? t('admin.card.llmCapPersonal') : t('admin.card.llmCapDefault')}
+          </span>
+        </Row>
+        <Row label={t('admin.card.llmRemaining')}>
+          <span className="font-mono">{formatUsd(сводка.remaining_usd)}</span>
+          {сводка.exhausted && (
+            <Chip tone="err" className="ml-s2">
+              {t('admin.card.llmExhausted')}
+            </Chip>
+          )}
+        </Row>
+        <Row label={t('admin.card.llmOwn')}>
+          <span className="font-mono">{formatUsd(сводка.own.cost_usd)}</span>
+          <span className="ml-s2 text-xs text-muted">{токены(сводка.own)}</span>
+        </Row>
+      </div>
+      {безЦены > 0 && (
+        <p className="text-xs text-warn">{t('admin.card.llmUnpriced', { n: безЦены })}</p>
+      )}
+
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-ink">
+          {t('admin.card.historyTitle')}
+        </summary>
+        {история.data && история.data.months.length === 0 ? (
+          <p className="mt-s2 text-xs text-muted">{t('admin.card.historyEmpty')}</p>
+        ) : (
+          <div className="mt-s2 flex flex-col gap-s3">
+            <div className="overflow-x-auto rounded-md border border-line">
+              <table className="w-full border-separate border-spacing-0 text-xs">
+                <caption className="sr-only">{t('admin.card.historyMonths')}</caption>
+                <thead>
+                  <tr>
+                    <th className={TH}>{t('admin.card.col.month')}</th>
+                    <th className={`${TH} text-right`}>{t('admin.card.col.shared')}</th>
+                    <th className={`${TH} text-right`}>{t('admin.card.col.own')}</th>
+                    <th className={`${TH} text-right`}>{t('admin.card.col.tokens')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(история.data?.months ?? []).map((м) => (
+                    <tr key={м.month}>
+                      <td className={`${TD} font-mono`}>{м.month}</td>
+                      <td className={`${TD} text-right font-mono`}>
+                        {formatUsd(м.shared.cost_usd)}
+                      </td>
+                      <td className={`${TD} text-right font-mono`}>{formatUsd(м.own.cost_usd)}</td>
+                      <td className={`${TD} text-right font-mono text-muted`}>
+                        {formatTokens(
+                          м.shared.input_tokens +
+                            м.shared.output_tokens +
+                            м.own.input_tokens +
+                            м.own.output_tokens,
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="overflow-x-auto rounded-md border border-line">
+              <table className="w-full border-separate border-spacing-0 text-xs">
+                <caption className="sr-only">{t('admin.card.historyJobs')}</caption>
+                <thead>
+                  <tr>
+                    <th className={TH}>{t('admin.card.col.when')}</th>
+                    <th className={TH}>{t('admin.card.col.kind')}</th>
+                    <th className={TH}>{t('admin.card.col.model')}</th>
+                    <th className={TH}>{t('admin.card.col.source')}</th>
+                    <th className={`${TH} text-right`}>{t('admin.card.col.tokens')}</th>
+                    <th className={`${TH} text-right`}>{t('admin.card.col.cost')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(история.data?.jobs ?? []).map((з, i) => (
+                    <tr key={з.job_id ?? i}>
+                      <td className={`${TD} whitespace-nowrap text-muted`}>
+                        {formatMoment(з.period_at)}
+                      </td>
+                      <td className={`${TD} font-mono`}>{з.kind}</td>
+                      <td className={`${TD} break-all font-mono text-muted`}>{з.model}</td>
+                      <td className={TD}>
+                        {з.key_source === 'shared' || з.key_source === 'own'
+                          ? t(`admin.card.source.${з.key_source}`)
+                          : з.key_source}
+                        {з.budget_stopped && (
+                          <span className="ml-1 text-err">{t('admin.card.budgetStopped')}</span>
+                        )}
+                      </td>
+                      <td className={`${TD} whitespace-nowrap text-right font-mono text-muted`}>
+                        {formatTokens(з.input_tokens)} / {formatTokens(з.output_tokens)}
+                      </td>
+                      <td className={`${TD} text-right font-mono`}>{formatUsd(з.cost_usd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </details>
+    </Card>
   )
 }

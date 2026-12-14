@@ -34,6 +34,7 @@ from .modules.models import *     # noqa: F401,F403  — сохранённые 
 from .modules.cards.models import *  # noqa: F401,F403  — тренажёр карточек
 from .notifications.models import *  # noqa: F401,F403  — колокольчик
 from .projects.models import *    # noqa: F401,F403  — проекты и корзина
+from .runs.models import *        # noqa: F401,F403  — расход поставщика
 from .templates.models import *   # noqa: F401,F403  — шаблоны отчётов
 from .workspaces.models import *  # noqa: F401,F403  — workspace и участники
 

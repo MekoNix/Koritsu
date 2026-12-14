@@ -216,7 +216,7 @@ def лимит(user, ключ: str, умолчание):
 
 
 def карточка_человека(user, settings: Settings, *, bytes_used: int,
-                      spent_units: int) -> dict:
+                      spent_units: int, llm_spend: dict | None = None) -> dict:
     """Что видит владелец в списке людей.
 
     Ник рядом с почтой: людей владелец различает по нику, а почта
@@ -232,6 +232,11 @@ def карточка_человека(user, settings: Settings, *, bytes_used: i
     одна дверь `runs.limits.квота_человека` — план из справочника, поверх него
     личный лимит. Пока их было два, карточка обещала одно, а отказ приходил по
     другому.
+
+    `llm_spend` — настоящий расход поставщика за месяц, свой и общий ключ
+    раздельно, с потолком общего ключа (`runs.spend.сводка`). Считает его
+    вызывающий: у списка людей это одна группировка на всех, а не запрос на
+    строку.
     """
     from ..runs.limits import квота_человека                    # noqa: PLC0415
 
@@ -248,6 +253,7 @@ def карточка_человека(user, settings: Settings, *, bytes_used: i
         "quota_bytes": квота_человека(settings, user),
         "bytes_used": bytes_used,
         "spent_units": spent_units,
+        "llm_spend": llm_spend,
         "email_confirmed": user.email_confirmed_at is not None,
         "created_at": iso(user.created_at),
         "deleted_at": iso(user.deleted_at),
@@ -260,12 +266,19 @@ def люди(s: Session, settings: Settings, *, limit: int = 200) -> list[dict]:
     from ..accounts.models import User
     from ..jobs.service import расход_за_месяц
     from ..projects import bytes_used
+    from ..runs import spend
 
     расход = расход_за_месяц(s)
+    # Деньги поставщика — тоже одной группировкой на всех; потолок по
+    # умолчанию — одним чтением, а не на строку.
+    деньги = spend.по_людям(s)
     строки = list(s.scalars(select(User).order_by(User.created_at.desc())
                             .limit(max(1, min(limit, 1000)))))
-    return [карточка_человека(u, settings, bytes_used=bytes_used(s, settings, u.id),
-                              spent_units=расход.get(u.id, 0))
+    return [карточка_человека(
+                u, settings, bytes_used=bytes_used(s, settings, u.id),
+                spent_units=расход.get(u.id, 0),
+                llm_spend=spend.сводка(s, u, расход=деньги.get(u.id)
+                                       or spend.пустой_расход()))
             for u in строки]
 
 
@@ -310,7 +323,11 @@ def поправить(s: Session, user_id: str, *, plan: str | None = None,
     if is_admin is not None:
         user.is_admin = bool(is_admin)
     if limits is not None:
-        user.limits = dict(limits)
+        from ..runs.spend import проверить_личные
+
+        # Личный потолок общего ключа — деньги, и мусор в нём проверяется
+        # здесь, а не при первом прогоне: «$пять» молча стал бы умолчанием.
+        user.limits = dict(проверить_личные(limits))
     if blocked is not None and blocked != (user.blocked_at is not None):
         user.blocked_at = now() if blocked else None
         if blocked:

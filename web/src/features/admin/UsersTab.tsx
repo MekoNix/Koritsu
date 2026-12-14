@@ -11,7 +11,8 @@
  * страница 2 отобранного показывали бы разное при одинаковом виде экрана.
  *
  * Расход в столбце — за календарный месяц: это то самое число, что называет
- * человеку `GET /api/usage`. Не за период «Обзора»: два разных окна в одном
+ * человеку `GET /api/usage`. Рядом — настоящие деньги у поставщика за тот же
+ * месяц: на общем ключе службы против потолка и на своём ключе человека. Не за период «Обзора»: два разных окна в одном
  * экране — это два числа, которые обязаны совпасть и не совпадут.
  *
  * Строка кликабельна целиком и является кнопкой: карточка открывается и с
@@ -36,7 +37,7 @@ import {
   Select,
   SkeletonLines,
 } from '@/ui'
-import { formatBytes, formatDate, formatUnits } from '@/features/settings/format'
+import { formatBytes, formatDate, formatUnits, formatUsd } from '@/features/settings/format'
 
 import { useAdminUsers } from './api'
 import { CreateUserDialog } from './CreateUserDialog'
@@ -58,7 +59,7 @@ import type { AdminUser } from './types'
 const TD = 'border-b border-line px-3 py-2 align-middle'
 
 /** Столбцы, по которым сортируют. Ключ = имя ключа перевода. */
-type Col = 'user' | 'nick' | 'plan' | 'spent' | 'storage' | 'status' | 'created'
+type Col = 'user' | 'nick' | 'plan' | 'spent' | 'llm' | 'storage' | 'status' | 'created'
 
 /** Чем меряется столбец при сортировке. Одно место, чтобы шапка и порядок
  *  строк не разошлись. */
@@ -69,6 +70,8 @@ const ПО: Record<Col, (user: AdminUser) => string | number> = {
   nick: (u) => (u.nickname ?? '').toLocaleLowerCase('ru'),
   plan: (u) => u.plan,
   spent: (u) => u.spent_units,
+  // Деньги поставщика — сумма общего и своего ключа: «кто сколько стоил».
+  llm: (u) => (u.llm_spend?.shared.cost_micros ?? 0) + (u.llm_spend?.own.cost_micros ?? 0),
   storage: (u) => u.bytes_used,
   // Состояние — не строка, а очерёдность беды: удалённые, потом
   // заблокированные, потом неподтверждённые. Сортировка по слову дала бы
@@ -184,6 +187,9 @@ export function UsersTab() {
             t('admin.users.col.plan'),
             t('admin.users.role.admin'),
             t('admin.users.col.spent'),
+            `${t('admin.users.col.llm')}: ${t('admin.card.llmShared')}, $`,
+            `${t('admin.users.col.llm')}: ${t('admin.card.llmOwn')}, $`,
+            `${t('admin.card.llmCap')}, $`,
             t('admin.users.col.storage'),
             t('admin.users.col.status'),
             t('admin.users.col.created'),
@@ -199,6 +205,9 @@ export function UsersTab() {
               user.plan,
               user.is_admin ? 1 : 0,
               user.spent_units,
+              user.llm_spend?.shared.cost_usd ?? 0,
+              user.llm_spend?.own.cost_usd ?? 0,
+              user.llm_spend?.cap_usd ?? '',
               user.bytes_used,
               t(`admin.users.status.${userStatus(user)}`),
               user.created_at ?? '',
@@ -225,6 +234,9 @@ export function UsersTab() {
                 </SortHeader>
                 <SortHeader col="spent" state={sort} onSort={сортировать} className="text-right">
                   {t('admin.users.col.spent')}
+                </SortHeader>
+                <SortHeader col="llm" state={sort} onSort={сортировать} className="text-right">
+                  <span title={t('admin.users.llmHint')}>{t('admin.users.col.llm')}</span>
                 </SortHeader>
                 <SortHeader col="storage" state={sort} onSort={сортировать}>
                   {t('admin.users.col.storage')}
@@ -277,6 +289,9 @@ export function UsersTab() {
                     </td>
                     <td className={`${TD} text-right font-mono text-ink-strong`}>
                       {formatUnits(user.spent_units)}
+                    </td>
+                    <td className={`${TD} whitespace-nowrap text-right`}>
+                      <LlmCell user={user} />
                     </td>
                     <td className={TD}>
                       <span className="flex w-[160px] items-center gap-s2">
@@ -350,6 +365,30 @@ export function UsersTab() {
         }}
       />
     </div>
+  )
+}
+
+/**
+ * Деньги поставщика за месяц: общий ключ против его потолка — крупно, свой
+ * ключ — строкой ниже. Исчерпанный потолок красным: это тот человек, которому
+ * сейчас отказывают.
+ */
+function LlmCell({ user }: { user: AdminUser }) {
+  const t = useT()
+  const деньги = user.llm_spend
+  if (!деньги) return <span className="text-muted">—</span>
+  return (
+    <span className="flex flex-col items-end">
+      <span
+        className={`font-mono ${деньги.exhausted && деньги.cap_micros > 0 ? 'text-err' : 'text-ink-strong'}`}
+      >
+        {t('admin.users.llmShared', { usd: formatUsd(деньги.shared.cost_usd) })}
+        <span className="text-muted"> / {formatUsd(деньги.cap_usd)}</span>
+      </span>
+      <span className="font-mono text-xs text-muted">
+        {t('admin.users.llmOwn', { usd: formatUsd(деньги.own.cost_usd) })}
+      </span>
+    </span>
   )
 }
 

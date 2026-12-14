@@ -2884,7 +2884,7 @@
      "jobs"
     ],
     "summary": "Put a job into the queue",
-    "description": "Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 403 forbidden, 404 not_found, 409 in_trash.",
+    "description": "Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 402 shared_budget_exhausted, 403 forbidden, 404 not_found, 409 in_trash.",
     "operationId": "jobs_create",
     "requestBody": {
      "required": true,
@@ -3188,7 +3188,7 @@
      "usage"
     ],
     "summary": "Your monthly limit and what you have spent",
-    "description": "The plan, its monthly cap in internal units, what you have spent since the first of the month and what is left, plus what one job of each kind costs. A job is refused with 402 limit_exhausted once its price no longer fits into what is left.",
+    "description": "The plan, its monthly cap in internal units, what you have spent since the first of the month and what is left, plus what one job of each kind costs. A job is refused with 402 limit_exhausted once its price no longer fits into what is left. `shared_key` is your spend at the provider this month in US dollars and tokens, own key and shared key apart, and your monthly cap on the shared key with what is left of it; a run on the shared key is refused with 402 shared_budget_exhausted once nothing is left.",
     "operationId": "get_usage",
     "responses": {
      "200": {
@@ -4610,6 +4610,151 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Admin Shared Key Models"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/shared-budget": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Default cap on the shared key and this month's spend",
+    "description": "The default monthly cap in US dollars on the shared provider key (used for people without a cap of their own; 0 means the shared key is not available), and what the service spent at the provider since the first of the month: tokens and dollars on the shared key and on people's own keys, and how many people ran on the shared key. 403 forbidden.",
+    "operationId": "admin_shared_budget",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Admin Shared Budget"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Set the default cap on the shared key",
+    "description": "Sets the default monthly cap in US dollars on the shared provider key. A cap set on a person's card is stronger. 400 invalid_value, 403 forbidden.",
+    "operationId": "admin_set_shared_budget",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharedBudgetIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Admin Set Shared Budget"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/llm-usage": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "A person's provider spend by month and by job",
+    "description": "What one person spent at the provider: per calendar month for the last `months` months, own key and shared key apart, and the latest jobs that called a model with their tokens, dollars, model and key source. 404 not_found, 403 forbidden.",
+    "operationId": "admin_user_llm_usage",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     },
+     {
+      "name": "months",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 36,
+       "minimum": 1,
+       "default": 12,
+       "title": "Months"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin User Llm Usage"
         }
        }
       }
@@ -11061,7 +11206,7 @@
      "jobs"
     ],
     "summary": "Put a job into the queue",
-    "description": "Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 403 forbidden, 404 not_found, 409 in_trash.",
+    "description": "Accepts a job and answers at once with its card; the work happens in a worker process. Editor role in the project. A second job of the same user waits in the queue instead of being refused. 400 unknown_job_kind, 400 project_required, 402 limit_exhausted, 402 shared_budget_exhausted, 403 forbidden, 404 not_found, 409 in_trash.",
     "operationId": "jobs_create_v1",
     "requestBody": {
      "required": true,
@@ -21267,7 +21412,7 @@
        }
       ],
       "title": "Limits",
-      "description": "Per-user limit overrides, replaced as a whole; known keys: monthly_units, quota_bytes. Empty means defaults."
+      "description": "Per-user limit overrides, replaced as a whole; known keys: monthly_units, quota_bytes, shared_usd_monthly (monthly cap in US dollars on the shared provider key; 0 means no shared key). Empty means defaults."
      },
      "blocked": {
       "anyOf": [
@@ -22238,6 +22383,22 @@
     "type": "object",
     "title": "SharedKeyIn",
     "description": "Тело `PUT /api/admin/shared-keys/{provider}`.\n\nОба поля необязательны, и это не небрежность: одна дверь делает три дела.\n`key` задан — новый ключ (прежний отзывается); не задан — правится только\nмодель живого ключа. `model` не задан — при смене ключа модель переезжает\nс прежнего, пустая строка — умолчание пресета."
+   },
+   "SharedBudgetIn": {
+    "properties": {
+     "default_cap_usd": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Default Cap Usd",
+      "description": "Monthly cap in US dollars on the shared provider key for people without a cap of their own; 0 means the shared key is not available to them"
+     }
+    },
+    "type": "object",
+    "required": [
+     "default_cap_usd"
+    ],
+    "title": "SharedBudgetIn",
+    "description": "Тело `PUT /api/admin/shared-budget`: потолок по умолчанию в долларах."
    }
   }
  },
@@ -22322,6 +22483,7 @@
   "scene_conflict",
   "scene_stale",
   "scene_too_big",
+  "shared_budget_exhausted",
   "source_conflict",
   "source_too_big",
   "source_too_large",

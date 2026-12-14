@@ -18,8 +18,13 @@
  *
  * Сам ключ служба не возвращает никогда, и админке тоже: здесь четыре
  * последних знака, и только они.
+ *
+ * Под ключами — **потолок общего ключа по умолчанию** и расход месяца
+ * (`BudgetCard`): общий ключ оплачивает владелец, и сколько долларов в месяц
+ * он готов платить за человека без личного потолка, решается здесь. Личный
+ * потолок — в карточке человека.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { errorText } from '@/api'
 import { useT } from '@/i18n'
@@ -35,13 +40,15 @@ import {
   SkeletonLines,
   useToast,
 } from '@/ui'
-import { formatDate } from '@/features/settings/format'
+import { formatDate, formatTokens, formatUsd } from '@/features/settings/format'
 import { ModelCombobox } from '@/features/settings/ModelCombobox'
 
 import {
   useRefreshSharedKeyModels,
   useRevokeSharedKey,
+  useSetSharedBudget,
   useSetSharedKey,
+  useSharedBudget,
   useSharedKeyModels,
   useSharedKeys,
 } from './api'
@@ -76,6 +83,8 @@ export function SharedKeysTab() {
           ))}
         </ul>
       </Card>
+
+      <BudgetCard />
 
       <Dialog
         open={отзываем !== null}
@@ -262,5 +271,84 @@ function SharedKeyRow({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Потолок общего ключа по умолчанию и что служба потратила у поставщика за
+ * месяц. Поле — доллары, точка или запятая; служба отказывает
+ * `invalid_value` на мусор, но и сайт не шлёт то, что заведомо не число.
+ */
+function BudgetCard() {
+  const t = useT()
+  const toast = useToast()
+  const бюджет = useSharedBudget()
+  const поставить = useSetSharedBudget()
+  const [поле, setПоле] = useState('')
+
+  useEffect(() => {
+    if (бюджет.data) setПоле(String(бюджет.data.default_cap_usd))
+  }, [бюджет.data])
+
+  if (бюджет.isLoading) return <SkeletonLines count={3} />
+  if (бюджет.error) return <ErrorState error={бюджет.error} onRetry={() => void бюджет.refetch()} />
+  if (!бюджет.data) return null
+
+  const число = Number(поле.trim().replace(',', '.'))
+  const годно = /^\d{1,6}([.,]\d{1,6})?$/.test(поле.trim()) && Number.isFinite(число)
+  const { month } = бюджет.data
+  const токены = (часть: typeof month.own) =>
+    t('admin.sharedKeys.monthTokens', {
+      input: formatTokens(часть.input_tokens),
+      cache: formatTokens(часть.cache_hit_tokens),
+      output: formatTokens(часть.output_tokens),
+      calls: часть.calls,
+    })
+  const безЦены = month.own.unpriced_calls + month.shared.unpriced_calls
+
+  return (
+    <Card title={t('admin.sharedKeys.budgetTitle')} desc={t('admin.sharedKeys.budgetText')}>
+      <form
+        className="flex flex-wrap items-end gap-s3"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!годно) return
+          поставить.mutate(число, {
+            onSuccess: () => toast.success(t('admin.sharedKeys.budgetSaved')),
+            onError: (е) => toast.fail(е),
+          })
+        }}
+      >
+        <Input
+          label={t('admin.sharedKeys.defaultCap')}
+          inputMode="decimal"
+          className="font-mono"
+          value={поле}
+          onChange={(e) => setПоле(e.target.value)}
+          error={поле.trim() !== '' && !годно ? t('admin.card.sharedCapInvalid') : undefined}
+          wrapperClassName="w-[240px] max-w-full"
+        />
+        <Button type="submit" variant="primary" loading={поставить.isPending} disabled={!годно}>
+          {t('admin.sharedKeys.budgetSave')}
+        </Button>
+      </form>
+
+      <div className="flex flex-col">
+        <div className="text-sm font-medium text-ink">{t('admin.sharedKeys.monthTitle')}</div>
+        <Row label={t('admin.sharedKeys.monthShared')}>
+          <span className="font-mono">{formatUsd(month.shared.cost_usd)}</span>
+          <span className="ml-s2 text-xs text-muted">{токены(month.shared)}</span>
+        </Row>
+        <Row label={t('admin.sharedKeys.monthPeople')}>{month.shared_people}</Row>
+        <Row label={t('admin.sharedKeys.monthOwn')}>
+          <span className="font-mono">{formatUsd(month.own.cost_usd)}</span>
+          <span className="ml-s2 text-xs text-muted">{токены(month.own)}</span>
+        </Row>
+      </div>
+      {безЦены > 0 && (
+        <p className="text-xs text-warn">{t('admin.sharedKeys.monthUnpriced', { n: безЦены })}</p>
+      )}
+    </Card>
   )
 }
