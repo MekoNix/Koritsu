@@ -1,7 +1,11 @@
 """
-models — таблица ключей моделей.
+models — таблицы ключей моделей: свои ключи людей и общие ключи службы.
 
-Одна таблица: `model_keys`. Строка — «этот человек дал нам этот ключ вот для
+Таблиц две: `model_keys` (ключ человека) и `shared_keys` (общий ключ службы,
+заводит владелец в админке, `SharedKey` ниже). Почти всё, что написано ниже про
+первую, верно и для второй; отличия перечислены в докстроке `SharedKey`.
+
+Первая таблица — `model_keys`. Строка — «этот человек дал нам этот ключ вот для
 этого поставщика», и главное её свойство в том, чего в ней нет: **самого ключа**.
 На диске лежит шифртекст (`crypto.py`) и четыре последних знака для человека;
 всё остальное — `provider`, кто и когда — открыто и нужно, чтобы показать список
@@ -29,7 +33,7 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import DateTime, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Row
@@ -110,4 +114,80 @@ class ModelKey(Row):
         }
 
 
-__all__ = ["ModelKey", "PROVIDER_MAX", "CIPHERTEXT_MAX", "MODEL_MAX"]
+class SharedKey(Row):
+    """Общий ключ службы по одному поставщику. Заводит его владелец в админке.
+
+    Строка — «служба платит за этого поставщика вот этим ключом и вот этой
+    моделью» для всех, у кого своего ключа этого поставщика нет. Устроена она
+    как `ModelKey` намеренно: тот же шифртекст тем же секретом (`crypto.py`),
+    те же четыре знака наружу, тот же отзыв вместо удаления. Отличий три:
+
+    * **хозяина у строки нет** — она принадлежит службе, а не человеку; вместо
+      `user_id` стоит `created_by`, кто из владельцев её завёл. Внешний ключ
+      с `SET NULL`, а не с каскадом: ушёл из службы администратор — общий ключ
+      не обязан уходить вместе с ним, служба продолжает на нём работать;
+    * **живая строка по поставщику одна** — это держит частичный уникальный
+      индекс по `provider` среди неотозванных, а не только код: «какой из двух
+      общих ключей сейчас платит» — вопрос, у которого не должно быть шанса
+      появиться;
+    * **модель обязательна по смыслу, но пуста законно** — пусто означает
+      умолчание пресета, ровно как у своего ключа. Выбирает её владелец, и
+      человек, работающий на общем ключе, своей модели не выбирает: модель —
+      свойство ключа, а ключ не его.
+    """
+
+    __tablename__ = "shared_keys"
+
+    provider: Mapped[str] = mapped_column(String(PROVIDER_MAX))
+
+    # Тот же формат, что у `ModelKey.ciphertext`: `v1:` и токен Fernet.
+    # Читается только `service._расшифровать`.
+    ciphertext: Mapped[str] = mapped_column(String(CIPHERTEXT_MAX))
+
+    last4: Mapped[str] = mapped_column(String(8), default="")
+
+    model: Mapped[str] = mapped_column(String(MODEL_MAX), default="",
+                                       server_default="")
+
+    # Кто завёл. Необязателен: при удалении аккаунта администратора строка
+    # остаётся, а ссылка обнуляется (`SET NULL`).
+    created_by: Mapped[str | None] = mapped_column(
+        String(ID_LEN), ForeignKey("users.id", ondelete="SET NULL"),
+        default=None)
+
+    revoked_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None)
+
+    __table_args__ = (
+        # Живой общий ключ по поставщику — один. Частичный индекс понимают и
+        # SQLite, и PostgreSQL; отозванные строки в нём не участвуют, поэтому
+        # история отзывов копится без ограничений.
+        Index("ux_shared_keys_live_provider", "provider", unique=True,
+              sqlite_where=text("revoked_at IS NULL"),
+              postgresql_where=text("revoked_at IS NULL")),
+    )
+
+    @property
+    def active(self) -> bool:
+        return self.revoked_at is None
+
+    def to_dict(self, created_by_email: str | None = None) -> dict:
+        """Наружу — только в админку. Ни шифртекста, ни, тем более, ключа.
+
+        Почта того, кто завёл, приходит аргументом: строка про людей не знает,
+        а маршрут админки знает и подставляет её одним запросом на список.
+        """
+        return {
+            "id": self.id,
+            "provider": self.provider,
+            "last4": self.last4,
+            "model": self.model or "",
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "created_by": self.created_by,
+            "created_by_email": created_by_email,
+        }
+
+
+__all__ = ["ModelKey", "SharedKey", "PROVIDER_MAX", "CIPHERTEXT_MAX",
+           "MODEL_MAX"]

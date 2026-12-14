@@ -4,7 +4,7 @@ agent — прогон уровня 3: модель работает инстр�
     payload   {"endpoint": "deepseek", "task": "…", "keys": [...],
                "max_steps": 12, "overwrite": false, "report": "<id отчёта>"}
     result    {"filled": [...], "outcome": "done", "steps": 7, "calls": 11,
-               "problems": N, "task_chars": 240}
+               "problems": N, "task_chars": 240, "key_source": "own"}
 
 **`task` уезжает в модель недоверенным куском в рамке**: задача для агента
 приходит из запроса, потолок — 15 000 знаков. Проводится он
@@ -109,7 +109,8 @@ def прогнать_агента(ctx) -> dict:
             "ok": bool(итог.ok), "steps": итог.steps, "calls": итог.calls,
             "problems": len(итог.problems), "stop": итог.stop,
             "run": getattr(итог.run, "id", None),
-            "task_chars": len(задача)}
+            "task_chars": len(задача),
+            "key_source": прогон.источник}
 
 
 def _задача(payload: dict) -> str:

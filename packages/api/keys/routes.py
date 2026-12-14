@@ -91,12 +91,15 @@ def список(s: SessionDep, user: CurrentUser) -> list[dict]:
             summary="Providers that accept a key",
             description=(
                 "Lists the providers a key can be stored for. `has_key` says "
-                "whether you have a working key for each one; a run goes on "
-                "your own key and on no other, so a provider without a key "
-                "cannot be used. `kind` says what the key is for: `model` pays "
-                "for a model run, `ink` recognises handwriting on a board. "
-                "`model` carries the model chosen for that provider, empty "
-                "meaning the preset default. 401 unauthenticated."))
+                "whether a run with that provider has a key to go on; "
+                "`source` says whose: `own` is your key, `shared` is the "
+                "service key the administrator set up for people without "
+                "their own, null is none. Nothing of the shared key itself is "
+                "ever returned here. `kind` says what the key is for: `model` "
+                "pays for a model run, `ink` recognises handwriting on a "
+                "board. `model` carries the model a run would use, empty "
+                "meaning the preset default: your choice on your own key, the "
+                "shared key's model on the shared one. 401 unauthenticated."))
 def поставщики(request: Request, s: SessionDep, user: CurrentUser) -> dict:
     """Для каких пресетов ключ имеет смысл и чем по каждому платить.
 
@@ -106,14 +109,24 @@ def поставщики(request: Request, s: SessionDep, user: CurrentUser) -> 
 
     **`has_key` — не удобство, а условие работы экрана.** Поставщик выбирается
     перед прогоном, и выбрать того, у кого ключа нет, значит получить отказ
-    вместо работы. Ответ при этом двоичный, потому что источников ключа ровно
-    один — свой: общего ключа службы нет, и «работает на чужие деньги» больше не
-    бывает.
+    вместо работы. Общий ключ службы здесь считается ключом: прогон на нём
+    пойдёт.
+
+    **`source` — чей ключ**: `own`, `shared` или `null`. Нужен он экрану
+    настроек, чтобы сказать «работает на общем ключе службы» и всё равно
+    предложить завести свой. Про сам общий ключ наружу не уходит ничего — ни
+    хвоста, ни даты, ни того, кто его завёл: это знание админки, а человеку
+    достаточно знать, что поставщик работает. `null`, а не `"none"`: сайт
+    проверяет поле на истинность, и слово «none» было бы истинным.
+
+    **`model` — модель, которой пойдёт прогон**, а не только выбор человека:
+    на своём ключе это его выбор, на общем — модель общего ключа (`model_for`).
+    Выбрать свою модель человек может только на своём ключе
+    (`PUT /api/keys/{provider}/model` без своего ключа — `404`).
 
     Тем же ответом, а не соседним маршрутом: список пресетов без того, чем по
     ним платить, — это половина ответа, за которой всё равно идут вторым
-    запросом. Тем же ответом едет и выбранная модель: экран рисует её строкой
-    того же поставщика.
+    запросом.
 
     **`kind` — тем же ответом и по той же причине.** Поставщики двух видов:
     модель и распознавание рукописи. Заводятся они одинаково, но спрашиваются в
@@ -124,11 +137,16 @@ def поставщики(request: Request, s: SessionDep, user: CurrentUser) -> 
     """
     settings = request.app.state.settings
     имена = list(service.providers())
+    источники = {имя: service.source_of(settings, s, user.id, имя)
+                 for имя in имена}
     return {"providers": имена,
-            "has_key": {имя: service.has_key(settings, s, user.id, имя)
+            "has_key": {имя: источники[имя] != service.НИЧЕЙ
                         for имя in имена},
+            "source": {имя: (None if источники[имя] == service.НИЧЕЙ
+                             else источники[имя]) for имя in имена},
             "kind": {имя: service.kind_of(имя) for имя in имена},
-            "model": {имя: service.model_of(s, user.id, имя) for имя in имена}}
+            "model": {имя: service.model_for(s, user.id, имя, источники[имя])
+                      for имя in имена}}
 
 
 @router.post("", status_code=201, operation_id="add_model_key",
@@ -193,7 +211,8 @@ def отозвать_чернила(s: SessionDep, user: CurrentUser) -> Respons
 @router.get("/{provider}/models", operation_id="list_provider_models",
             summary="Models this provider offers",
             description=(
-                "Asks the provider itself, with your key, which models it has "
+                "Asks the provider itself, with your key (or with the service's "
+                "shared key when you have none), which models it has "
                 "and caches the answer for half an hour; `refresh=true` goes "
                 "past the cache. `source` says where the list came from: "
                 "`provider` answered, or `preset` when it did not, and the list "
@@ -233,8 +252,13 @@ def выбрать_модель(provider: str, тело: ModelIn, s: SessionDep,
                    "else and a key that never existed answer alike. "
                    "404 not_found."))
 def отозвать(key_id: str, s: SessionDep, user: CurrentUser) -> Response:
-    """Отозвать свой ключ. Чужой и несуществующий — одинаково `404`."""
-    service.revoke(s, user.id, key_id)
+    """Отозвать свой ключ. Чужой и несуществующий — одинаково `404`.
+
+    Список моделей поставщика забывается: без своего ключа человек, возможно,
+    работает теперь на общем, и список по нему может быть другим.
+    """
+    строка = service.revoke(s, user.id, key_id)
+    catalog.забыть(user.id, строка.provider)
     return Response(status_code=204)
 
 

@@ -123,3 +123,27 @@ export type UserCreate = {
  * ключа для скриптов.
  */
 export type CreatedUser = { user: AdminUser; reset_url: string }
+
+/**
+ * `packages/api/keys/models.py: SharedKey.to_dict()` — общий ключ службы по
+ * одному поставщику. Самого ключа здесь нет и не будет: только четыре
+ * последних знака.
+ */
+export type SharedKey = {
+  id: string
+  provider: string
+  last4: string
+  /** Модель общего ключа. Пусто — умолчание пресета. */
+  model: string
+  created_at: string | null
+  updated_at: string | null
+  /** Кто из администраторов завёл. `null` — его аккаунта больше нет. */
+  created_by: string | null
+  created_by_email: string | null
+}
+
+/** Тело `GET /api/admin/shared-keys`: живые ключи и для кого их можно завести. */
+export type SharedKeysPage = { providers: string[]; keys: SharedKey[] }
+
+/** Тело `PUT /api/admin/shared-keys/{provider}`. Не заданное — не трогается. */
+export type SharedKeyPut = { key?: string; model?: string }

@@ -8,6 +8,18 @@ routes — админка службы: `/api/admin`.
     GET   /api/admin/queue            200  очередь: сколько ждёт, слоты, воркеры
     GET   /api/admin/security         200  события безопасности, новые сверху
     GET   /api/admin/stats            200  расход, задания и регистрации по дням
+    GET    /api/admin/shared-keys                     200  общие ключи служб
+    PUT    /api/admin/shared-keys/{provider}          200  завести, сменить ключ или модель
+    DELETE /api/admin/shared-keys/{provider}          204  отозвать
+    GET    /api/admin/shared-keys/{provider}/models   200  модели по общему ключу
+
+**Общий ключ службы — тоже здесь** (`keys/service.py` объясняет правило «свой,
+иначе общий»). Владелец заводит ключ поставщика, на котором работают все, у
+кого своего ключа этого поставщика нет, и выбирает ему модель. Сам ключ наружу
+не уходит и отсюда: ответ несёт поставщика, модель, четыре последних знака,
+когда и кем заведён. Заведение и отзыв пишутся событием безопасности
+(`shared_key_set`, `shared_key_revoked`) — с поставщиком и без единого знака
+ключа.
 
 **Ссылка сброса показывается один раз и только здесь** (писем служба не шлёт).
 Она уезжает в ответ `POST /api/admin/users` и больше
@@ -40,7 +52,7 @@ routes — админка службы: `/api/admin`.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from ..db import SessionDep
@@ -48,6 +60,7 @@ from ..errors import NOT_FOUND, ApiError
 from ..settings import имя_хоста
 from ..workspaces.deps import CurrentUser
 from . import service
+from .models import SHARED_KEY_REVOKED, SHARED_KEY_SET
 
 FORBIDDEN = service.FORBIDDEN
 
@@ -279,5 +292,120 @@ def сводка(s: SessionDep,
     return service.сводка(s, days=days)
 
 
+# ── общие ключи службы ───────────────────────────────────────────────────────
+
+
+
+class SharedKeyIn(BaseModel):
+    """Тело `PUT /api/admin/shared-keys/{provider}`.
+
+    Оба поля необязательны, и это не небрежность: одна дверь делает три дела.
+    `key` задан — новый ключ (прежний отзывается); не задан — правится только
+    модель живого ключа. `model` не задан — при смене ключа модель переезжает
+    с прежнего, пустая строка — умолчание пресета.
+    """
+
+    key: str | None = Field(default=None, max_length=512,
+                            description="Provider API key; omit to keep the key")
+    model: str | None = Field(
+        default=None, max_length=128,
+        description="Model at the provider; empty is the preset default, "
+                    "omitted keeps the current one")
+
+
+def _карточки_общих(s, строки) -> list[dict]:
+    """Строки общих ключей с почтой того, кто завёл. Один запрос на всех."""
+    from ..accounts.models import User
+
+    кто = {строка.created_by for строка in строки if строка.created_by}
+    почты = ({u.id: u.email for u in s.query(User).filter(User.id.in_(кто))}
+             if кто else {})
+    return [строка.to_dict(почты.get(строка.created_by)) for строка in строки]
+
+
+@router.get("/shared-keys", operation_id="admin_list_shared_keys",
+            summary="Shared provider keys of the service",
+            description=(
+                "Lists the live shared keys: provider, chosen model, last four "
+                "characters, when and by whom it was set. People without a "
+                "key of their own for that provider run on it. The key itself "
+                "is never returned. `providers` names those a shared key can "
+                "be set for. 403 forbidden."))
+def общие_ключи(s: SessionDep) -> dict:
+    """Живые общие ключи и список поставщиков, для которых их можно завести."""
+    from ..keys import service as ключи
+
+    return {"providers": list(ключи.model_providers()),
+            "keys": _карточки_общих(s, ключи.list_shared_keys(s))}
+
+
+@router.put("/shared-keys/{provider}", operation_id="admin_set_shared_key",
+            summary="Set or replace a shared provider key, or its model",
+            description=(
+                "With `key`: stores it encrypted as the provider's shared key; "
+                "the previous one is revoked. Without `key`: changes the model "
+                "of the live shared key. `model` empty means the preset "
+                "default; omitted, it is kept. The response carries the last "
+                "four characters only. 400 unknown_provider, 400 invalid_key, "
+                "403 forbidden."))
+def завести_общий(provider: str, тело: SharedKeyIn, request: Request,
+                  s: SessionDep, user: CurrentUser) -> dict:
+    """Завести или сменить общий ключ. Кэш списков моделей — забыть целиком."""
+    from ..accounts.service import событие as в_оба_журнала
+    from ..keys import catalog
+    from ..keys import service as ключи
+
+    строка = ключи.set_shared_key(s, request.app.state.settings, provider,
+                                  ключ=тело.key, model=тело.model,
+                                  created_by=user.id)
+    catalog.сбросить_кэш()
+    if тело.key is not None:
+        # Поставщик и модель — да, ни одного знака ключа — нет: журнал
+        # безопасности читают глазами и выгружают.
+        в_оба_журнала(request, SHARED_KEY_SET, user=user.id,
+                      provider=строка.provider)
+    return _карточки_общих(s, [строка])[0]
+
+
+@router.delete("/shared-keys/{provider}", status_code=204,
+               operation_id="admin_revoke_shared_key",
+               summary="Revoke a shared provider key",
+               description=(
+                   "Revokes the provider's shared key. People without a key "
+                   "of their own are refused with no_key from then on. No "
+                   "shared key answers alike. 400 unknown_provider, "
+                   "403 forbidden."))
+def отозвать_общий(provider: str, request: Request, s: SessionDep,
+                   user: CurrentUser) -> Response:
+    """Отозвать. Не было ключа — тот же `204`: состояние то же."""
+    from ..accounts.service import событие as в_оба_журнала
+    from ..keys import catalog
+    from ..keys import service as ключи
+
+    строка = ключи.revoke_shared_key(s, provider)
+    if строка is not None:
+        catalog.сбросить_кэш()
+        в_оба_журнала(request, SHARED_KEY_REVOKED, user=user.id,
+                      provider=строка.provider)
+    return Response(status_code=204)
+
+
+@router.get("/shared-keys/{provider}/models",
+            operation_id="admin_shared_key_models",
+            summary="Models the provider offers on the shared key",
+            description=(
+                "Asks the provider, with the shared key, which models it has; "
+                "same shape and cache as GET /api/keys/{provider}/models. "
+                "Without a shared key the list is the preset model with "
+                "`note: no_key`. 400 unknown_provider, 403 forbidden."))
+def модели_общего(provider: str, request: Request, s: SessionDep,
+                  refresh: bool = False) -> dict:
+    """Список моделей по общему ключу — тем же разбором, что у человека."""
+    from ..keys import catalog
+
+    return catalog.shared_models(request.app.state.settings, s, provider,
+                                 refresh=refresh)
+
+
 __all__ = ["router", "require_admin", "UserPatchIn", "UserCreateIn",
-           "FORBIDDEN"]
+           "SharedKeyIn", "FORBIDDEN", "SHARED_KEY_SET", "SHARED_KEY_REVOKED"]

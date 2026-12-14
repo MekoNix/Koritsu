@@ -29,6 +29,7 @@ import { OverviewTab } from './OverviewTab'
 import { PlansTab } from './PlansTab'
 import { QueueTab } from './QueueTab'
 import { SecurityTab } from './SecurityTab'
+import { SharedKeysTab } from './SharedKeysTab'
 import { UsersTab } from './UsersTab'
 
 /**
@@ -58,6 +59,7 @@ export const adminRoutes: RouteObject[] = [
       { path: 'overview', element: <OverviewTab /> },
       { path: 'users', element: <UsersTab /> },
       { path: 'plans', element: <PlansTab /> },
+      { path: 'shared-keys', element: <SharedKeysTab /> },
       { path: 'queue', element: <QueueTab /> },
       { path: 'security', element: <SecurityTab /> },
       { path: '*', element: <Navigate to="/admin/overview" replace /> },
