@@ -57,7 +57,7 @@ export const adminRoutes: RouteObject[] = [
       </НаСвоёмИмени>
     ),
     children: [
-      { index: true, element: <Navigate to="overview" replace /> },
+      { index: true, element: <Navigate to={`${ADMIN_HOME.replace(/\/$/, '')}/overview`} replace /> },
       { path: 'overview', element: <OverviewTab /> },
       { path: 'users', element: <UsersTab /> },
       { path: 'plans', element: <PlansTab /> },

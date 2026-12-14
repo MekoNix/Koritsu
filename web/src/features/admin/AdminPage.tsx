@@ -16,6 +16,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 
 import { useT } from '@/i18n'
+import { ADMIN_HOME } from '@/lib/adminApp'
 import { cn } from '@/lib/cn'
 import { Icon, type IconName } from '@/ui'
 
@@ -45,7 +46,10 @@ export function AdminPage() {
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}
-            to={tab.to}
+            // От корня админки, а не от текущего адреса: в отдельной сборке
+            // (`lib/adminApp`) область сидит на `*`, и относительная ссылка
+            // дописалась бы к открытой вкладке — `/overview/users`.
+            to={`${ADMIN_HOME.replace(/\/$/, '')}/${tab.to}`}
             className={({ isActive }) =>
               cn(
                 '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium no-underline',
