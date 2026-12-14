@@ -221,6 +221,7 @@ services:
       # HTTPS стереть значение в `.env`, вернётся `true`.
       COOKIE_SECURE: "${KORITSU_ANUBIS_COOKIE_SECURE:-true}"
       COOKIE_SAME_SITE: "${KORITSU_ANUBIS_COOKIE_SAME_SITE:-None}"
+      COOKIE_PARTITIONED: "${KORITSU_ANUBIS_COOKIE_PARTITIONED:-true}"
     expose: ["8923"]
     restart: unless-stopped
     logging: *logging
