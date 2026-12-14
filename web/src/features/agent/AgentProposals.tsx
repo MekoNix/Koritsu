@@ -31,7 +31,17 @@ import { tagHref } from './context'
 import type { AgentProposal } from './types'
 import type { AgentRunState } from './useAgentRun'
 
-export function AgentProposals({ run, projectId }: { run: AgentRunState; projectId: string }) {
+/**
+ * Откуда карточки берут правки и куда пишут решения. Ровно то, что нужно
+ * списку: прогон панели (`AgentRunState`) подходит целиком, а чат отчёта
+ * собирает такое же из реплики агента (`studio/ReportChat.tsx`).
+ */
+export type ProposalsSource = Pick<
+  AgentRunState,
+  'proposals' | 'decisions' | 'decide' | 'runReport'
+> & { job?: { id: string } | undefined }
+
+export function AgentProposals({ run, projectId }: { run: ProposalsSource; projectId: string }) {
   // Без правок — ни одного запроса: прогон без режима правки (и прогон вне
   // отчёта) не должен спрашивать службу о значениях ради пустого места.
   if (!run.proposals.length || !run.job?.id) return null
@@ -43,7 +53,7 @@ function ProposalList({
   projectId,
   jobId,
 }: {
-  run: AgentRunState
+  run: ProposalsSource
   projectId: string
   jobId: string
 }) {
@@ -93,7 +103,7 @@ function ProposalCard({
   jobId: string
   current: AgentProposal['value'] | undefined
   currentVersion: number | null
-  run: AgentRunState
+  run: ProposalsSource
 }) {
   const t = useT()
   const toast = useToast()

@@ -140,6 +140,9 @@ def collect() -> list[APIRouter]:
     site.include_router(project_reports)
     site.include_router(reports_home)
 
+    from .chat.routes import router as report_chat          # Чат отчёта
+    site.include_router(report_chat)
+
     from .keys.routes import router as keys                 # Ключи моделей
     from .materials.routes import router as project_files   # Материалы проекта
 
