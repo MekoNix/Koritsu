@@ -44,8 +44,10 @@ router = APIRouter(tags=["bootstrap"])
                 "The signed-in account, the modules the interface may show, "
                 "the monthly limit with what is left, the workspaces the "
                 "caller belongs to, the newest notifications with the unread "
-                "count, and admin_domain: the host the admin area lives on, "
-                "or an empty string when it is not split off a subdomain. "
+                "count, and admin_domain: for an administrator, the host "
+                "(with a non-default port, if any) the admin area lives on; "
+                "an empty string for everyone else and when the admin area "
+                "is not split off. "
                 "Every nested object has exactly the shape its "
                 "own route returns, and is built by the very same code; the "
                 "separate routes stay for refreshing one thing at a time. "
@@ -60,7 +62,7 @@ def сводка(request: Request, s: SessionDep, user: CurrentUser,
     разрешены здесь (сессия и вошедший — те же самые), а копия их тел была бы
     тем самым вторым договором, ради отсутствия которого маршрут и написан.
     """
-    from .accounts.routes import профиль                        # noqa: PLC0415
+    from .accounts.routes import домен_админки, профиль         # noqa: PLC0415
     from .modules import список_модулей                         # noqa: PLC0415
     from .notifications.routes import список as уведомления      # noqa: PLC0415
     from .runs.routes import расход                             # noqa: PLC0415
@@ -72,7 +74,8 @@ def сводка(request: Request, s: SessionDep, user: CurrentUser,
         # машины, а не поле человека, и список полей карточки закрыт
         # намеренно (`accounts.routes.профиль`). Та же пара, что у
         # `GET /api/auth/me`, — сайт читает её одинаково откуда бы ни спросил.
-        "admin_domain": request.app.state.settings.admin_domain,
+        # Имя — только админу, прочим пустая строка (`домен_админки`).
+        "admin_domain": домен_админки(request, user),
         "modules": список_модулей(),
         "usage": расход(request, s, user),
         # Массивом, а не `{"workspaces": [...]}`: обёртка отдельного маршрута

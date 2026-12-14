@@ -11,6 +11,7 @@
     POST /auth/logout            200  {"status": "ok"}
     POST /auth/logout-all        200  {"status": "ok"}
     GET  /auth/me                200  {"user": {...}, "admin_domain": "..."}
+                                      (`admin_domain` — только админу, прочим "")
     PATCH /auth/me               200  {"user": {...}}
     POST /auth/me/avatar         200  {"user": {...}}  multipart, поле `file`
     DELETE /auth/me/avatar       200  {"user": {...}}
@@ -240,6 +241,23 @@ def профиль(user: User) -> dict:
     }
 
 
+def домен_админки(request: Request, user: User) -> str:
+    """Где живёт админка — админу; всем прочим пустая строка.
+
+    Одной функцией на оба ответа, где это поле едет (`GET /auth/me` и
+    `GET /bootstrap`): правило «кому показывать» записанное дважды однажды
+    разойдётся, и утечёт имя через тот ответ, где его забыли.
+
+    Пустая строка, а не отсутствие поля: форма ответа у всех одна, и по ней не
+    видно, что у кого-то она другая. Для сайта пустое значение — «домена нет»
+    (`web/src/lib/adminHost.ts`), то есть ровно то, что не-админу и надо
+    думать.
+    """
+    if not getattr(user, "is_admin", False):
+        return ""
+    return request.app.state.settings.admin_domain
+
+
 def _письмо(request: Request, user: User, s, purpose: str) -> None:
     """Выдать токен и отправить письмо со ссылкой (в dev — в журнал).
 
@@ -434,9 +452,10 @@ def logout_all(me: CurrentUser, request: Request, response: Response,
             summary="The signed-in user",
             description=(
                 "Returns the account behind the session cookie, plus "
-                "admin_domain: the host the admin area lives on, or an empty "
-                "string when it is not split off a subdomain. "
-                "401 unauthenticated."))
+                "admin_domain: for an administrator, the host (with a "
+                "non-default port, if any) the admin area lives on; an empty "
+                "string for everyone else and when the admin area is not "
+                "split off. 401 unauthenticated."))
 def whoami(me: CurrentUser, request: Request) -> dict:
     """Кто вошёл. Первое, что спрашивает сайт при загрузке страницы.
 
@@ -451,11 +470,16 @@ def whoami(me: CurrentUser, request: Request) -> dict:
     показывать ли `/admin` здесь или увести на поддомен. Второй запрос за одной
     строкой был бы вторым кругом ожидания на каждой загрузке.
 
-    Секрета в имени нет: домен админки — публичное имя в DNS, а пускает внутрь
-    не оно, а белый список адресов на прокси и флаг `users.is_admin`.
+    **Имя получает только админ** (`домен_админки`), всем прочим — пустая
+    строка, как будто админки не существует. Пускает внутрь не имя, а белый
+    список адресов на прокси и флаг `users.is_admin`, но имя всё равно не для
+    всех: без домена админка живёт на `IP:порт` той же машины, и этот порт —
+    ровно то, чего чужой знать не должен. Сайту пустая строка не вредит: ссылку
+    на админку он показывает только админу, а не-админа на `/admin` и так
+    останавливает флаг `is_admin`, а не имя.
     """
     return {"user": профиль(me),
-            "admin_domain": request.app.state.settings.admin_domain}
+            "admin_domain": домен_админки(request, me)}
 
 
 @router.patch("/me", operation_id="update_profile",
@@ -686,5 +710,6 @@ def reset(тело: ResetIn, request: Request, response: Response,
     return {"status": "password_changed"}
 
 
-__all__ = ["router", "users_router", "профиль", "РЕГИСТРАЦИЯ_ПРИНЯТА",
+__all__ = ["router", "users_router", "профиль", "домен_админки",
+           "РЕГИСТРАЦИЯ_ПРИНЯТА",
            "СБРОС_ОТПРАВЛЕН"]

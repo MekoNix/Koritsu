@@ -212,7 +212,7 @@
      "auth"
     ],
     "summary": "The signed-in user",
-    "description": "Returns the account behind the session cookie, plus admin_domain: the host the admin area lives on, or an empty string when it is not split off a subdomain. 401 unauthenticated.",
+    "description": "Returns the account behind the session cookie, plus admin_domain: for an administrator, the host (with a non-default port, if any) the admin area lives on; an empty string for everyone else and when the admin area is not split off. 401 unauthenticated.",
     "operationId": "get_current_user",
     "responses": {
      "200": {
@@ -4485,7 +4485,7 @@
      "bootstrap"
     ],
     "summary": "Everything the first screen needs, in one answer",
-    "description": "The signed-in account, the modules the interface may show, the monthly limit with what is left, the workspaces the caller belongs to, the newest notifications with the unread count, and admin_domain: the host the admin area lives on, or an empty string when it is not split off a subdomain. Every nested object has exactly the shape its own route returns, and is built by the very same code; the separate routes stay for refreshing one thing at a time. 401 unauthenticated.",
+    "description": "The signed-in account, the modules the interface may show, the monthly limit with what is left, the workspaces the caller belongs to, the newest notifications with the unread count, and admin_domain: for an administrator, the host (with a non-default port, if any) the admin area lives on; an empty string for everyone else and when the admin area is not split off. Every nested object has exactly the shape its own route returns, and is built by the very same code; the separate routes stay for refreshing one thing at a time. 401 unauthenticated.",
     "operationId": "bootstrap",
     "parameters": [
      {
