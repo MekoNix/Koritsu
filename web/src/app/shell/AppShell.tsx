@@ -23,9 +23,20 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { useUserEvents } from '@/api/hooks'
 import { AgentPanel } from '@/features/agent'
 import { useT } from '@/i18n'
+import { ADMIN_APP } from '@/lib/adminApp'
 
+import { AdminSidebar } from './AdminSidebar'
 import { BreadcrumbProvider } from './breadcrumbs'
-import { Sidebar } from './Sidebar'
+import { Sidebar as SiteSidebar } from './Sidebar'
+
+// В отдельной сборке админки модули сайта не нужны: свой сайдбар, без панели
+// агента и потока событий человека.
+const Sidebar = ADMIN_APP ? AdminSidebar : SiteSidebar
+
+function SiteExtras() {
+  useUserEvents()
+  return <AgentPanel />
+}
 import { Topbar } from './Topbar'
 
 const KEY = 'koritsu.sidebar.collapsed'
@@ -43,9 +54,6 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
-
-  // Поток человека: один на приложение, живёт столько же, сколько оболочка.
-  useUserEvents()
 
   // Переход по пункту меню закрывает выезжающее меню: страница уже другая.
   useEffect(() => {
@@ -95,7 +103,7 @@ export function AppShell() {
       {/* Панель агента: поверх любого экрана, немодальная, Ctrl+J. Смонтирована
           всегда — иначе горячая клавиша работала бы не отовсюду, а прогон
           обрывался бы закрытием окна. Пока закрыта, не рисует ничего. */}
-      <AgentPanel />
+      {!ADMIN_APP && <SiteExtras />}
     </BreadcrumbProvider>
   )
 }

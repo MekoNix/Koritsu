@@ -15,6 +15,13 @@ routes — админка службы: `/api/admin`.
     GET    /api/admin/shared-budget                   200  потолок по умолчанию и расход за месяц
     PUT    /api/admin/shared-budget                   200  поставить потолок по умолчанию
     GET    /api/admin/users/{user_id}/llm-usage       200  расход человека по месяцам и заданиям
+    GET    /api/admin/users/{user_id}                 200  карточка: сессии, ключи, работы
+    DELETE /api/admin/users/{user_id}                 200  стереть человека (почта — подтверждение)
+    POST   /api/admin/users/{user_id}/sessions/revoke 200  выйти со всех устройств
+    GET    /api/admin/users/{user_id}/files           200  файлы человека на томе
+    GET    /api/admin/users/{user_id}/files/download  200  один файл
+    DELETE /api/admin/users/{user_id}/files           204  удалить один файл
+    GET    /api/admin/users/{user_id}/files/archive   200  все файлы одним zip
 
 **Потолок общего ключа — тоже здесь** (`runs/spend.py` объясняет, где он
 стоит). Личный — ключ `shared_usd_monthly` в `limits` карточки человека,
@@ -63,7 +70,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from ..db import SessionDep
+from ..db import SessionDep, now
 from ..errors import NOT_FOUND, ApiError
 from ..settings import имя_хоста
 from ..workspaces.deps import CurrentUser
@@ -183,9 +190,19 @@ class UserCreateIn(BaseModel):
                 "bytes used, spending in internal units this calendar month. "
                 "403 forbidden."))
 def люди(request: Request, s: SessionDep,
-         limit: int = Query(200, ge=1, le=1000)) -> dict:
+         limit: int = Query(200, ge=1, le=1000),
+         q: str | None = Query(None, max_length=320,
+                               description="Substring of email or nickname, or an exact id"),
+         blocked: bool | None = Query(None, description="Only blocked / not blocked"),
+         admin: bool | None = Query(None, description="Only administrators / others"),
+         deleted: bool | None = Query(None, description="Only deleted / live accounts"),
+         shared_spend: bool | None = Query(
+             None, description="Only people who used the shared key this month / did not")
+         ) -> dict:
     """Список людей. Расход и занятое место считаются, а не хранятся."""
-    return {"users": service.люди(s, request.app.state.settings, limit=limit)}
+    return {"users": service.люди(s, request.app.state.settings, limit=limit,
+                                  q=q, blocked=blocked, admin=admin,
+                                  deleted=deleted, shared_spend=shared_spend)}
 
 
 def _карточка(s, settings, user) -> dict:
@@ -496,6 +513,188 @@ def расход_человека(user_id: str, s: SessionDep,
     return {"user_id": человек.id, "summary": spend.сводка(s, человек),
             "months": spend.по_месяцам(s, человек.id, months=months),
             "jobs": spend.последние(s, человек.id, limit=limit)}
+
+
+# ── карточка человека, удаление, файлы ───────────────────────────────────────
+
+
+class UserDeleteIn(BaseModel):
+    """Тело `DELETE /api/admin/users/{id}`: почта человека как подтверждение."""
+
+    confirm_email: str = Field(max_length=320,
+                               description="The person's email, typed to confirm")
+
+
+def _в_оба(request, kind, **поля):
+    from ..accounts.service import событие as в_оба_журнала
+
+    в_оба_журнала(request, kind, **поля)
+
+
+@router.get("/users/{user_id}", operation_id="admin_get_user",
+            summary="One person: card, sessions, keys, works and jobs",
+            description=(
+                "The person card as in the list, plus sessions, API tokens "
+                "(prefix only), provider keys (last four characters), "
+                "workspaces, works with their size on disk, report templates "
+                "and the latest jobs. 404 not_found, 403 forbidden."))
+def человек_целиком(user_id: str, request: Request, s: SessionDep) -> dict:
+    from . import users
+
+    settings = request.app.state.settings
+    человек = users.человек(s, user_id)
+    return {"user": _карточка(s, settings, человек),
+            **users.подробно(s, settings, человек)}
+
+
+@router.post("/users/{user_id}/sessions/revoke",
+             operation_id="admin_revoke_user_sessions",
+             summary="Sign a person out everywhere",
+             description=("Revokes every live session of the person. API "
+                          "tokens are left alone. 404 not_found, 403 forbidden."))
+def выйти_везде(user_id: str, request: Request, s: SessionDep,
+                admin_user: CurrentUser) -> dict:
+    from . import users
+    from .models import SESSIONS_REVOKED_BY_ADMIN
+
+    человек = users.человек(s, user_id)
+    сколько = users.отозвать_сессии(s, человек)
+    _в_оба(request, SESSIONS_REVOKED_BY_ADMIN, user=человек.id,
+           by=admin_user.id, sessions=сколько)
+    return {"revoked": сколько}
+
+
+@router.delete("/users/{user_id}", operation_id="admin_delete_user",
+               summary="Delete a person and everything they own",
+               description=(
+                   "Deletes the person's works, workspaces (with the works of "
+                   "others in them), templates, jobs, keys, tokens, sessions "
+                   "and notifications, and their files on disk. Provider "
+                   "spend records are kept and stay attached to an anonymous "
+                   "account record without email, nickname or password. "
+                   "`confirm_email` must equal the person's email. "
+                   "400 cannot_delete_self, 400 confirmation_mismatch, "
+                   "409 user_busy (running jobs were asked to stop and the "
+                   "account was blocked; retry shortly), 404 not_found, "
+                   "403 forbidden."))
+def удалить_человека(user_id: str, тело: UserDeleteIn, request: Request,
+                     s: SessionDep, admin_user: CurrentUser) -> dict:
+    from . import users
+    from .models import USER_DELETED_BY_ADMIN
+
+    settings = request.app.state.settings
+    человек = users.человек(s, user_id)
+    users.проверить_удаление(человек, by=admin_user,
+                             confirm_email=тело.confirm_email)
+    работают = users.занят(s, человек)
+    if работают:
+        # Отказ откатил бы сессию запроса, а отмена и блокировка нужны сразу.
+        человек.blocked_at = человек.blocked_at or now()
+        users.отозвать_сессии(s, человек)
+        s.commit()
+        raise ApiError(users.USER_BUSY,
+                       f"{работают} job(s) still running; they were asked to "
+                       "stop, retry in a moment", 409, where="path.user_id")
+    итог = users.удалить(s, settings, человек, by=admin_user,
+                         confirm_email=тело.confirm_email)
+    каталоги = итог.pop("_dirs")
+    _в_оба(request, USER_DELETED_BY_ADMIN, user=человек.id, by=admin_user.id,
+           rows=sum(итог["removed"].values()),
+           others_projects=итог["others_projects"])
+    s.commit()
+    users.снести_каталоги(каталоги)
+    return {"deleted": True, "user_id": человек.id, **итог}
+
+
+@router.get("/users/{user_id}/files", operation_id="admin_user_files",
+            summary="A person's files on disk",
+            description=(
+                "Every regular file in the person's storage: materials, "
+                "built artifacts, uploads waiting for parsing, report "
+                "templates, the avatar and internal project files. Paths are "
+                "relative to the person's storage. 404 not_found, "
+                "403 forbidden."))
+def файлы_человека(user_id: str, request: Request, s: SessionDep) -> dict:
+    from . import users
+
+    человек = users.человек(s, user_id)
+    return {"user_id": человек.id,
+            **users.файлы(s, request.app.state.settings, человек)}
+
+
+@router.get("/users/{user_id}/files/download",
+            operation_id="admin_user_file_download",
+            summary="Download one of a person's files",
+            description=("Always an attachment with octet-stream type. "
+                         "400 invalid_path, 404 not_found, 403 forbidden."))
+def скачать_файл(user_id: str, request: Request, s: SessionDep,
+                 admin_user: CurrentUser,
+                 path: str = Query(max_length=1024,
+                                   description="Path from GET …/files")):
+    from fastapi.responses import FileResponse
+
+    from ..materials.upload import заголовок_имени
+    from . import users
+    from .models import ADMIN_FILE_DOWNLOADED
+
+    settings = request.app.state.settings
+    человек = users.человек(s, user_id)
+    полный, отн = users.путь_файла(settings, человек, path)
+    _в_оба(request, ADMIN_FILE_DOWNLOADED, user=человек.id, by=admin_user.id,
+           path=отн)
+    return FileResponse(полный, media_type="application/octet-stream",
+                        headers={"Content-Disposition": заголовок_имени(
+                                     users.имя_для_скачивания(s, settings, человек, отн)),
+                                 "X-Content-Type-Options": "nosniff",
+                                 "Cache-Control": "no-store"})
+
+
+@router.delete("/users/{user_id}/files", status_code=204,
+               operation_id="admin_user_file_delete",
+               summary="Delete one of a person's files",
+               description=("Removes the file from disk. Project indexes that "
+                            "named it are not rewritten. 400 invalid_path, "
+                            "404 not_found, 403 forbidden."))
+def удалить_файл(user_id: str, request: Request, s: SessionDep,
+                 admin_user: CurrentUser,
+                 path: str = Query(max_length=1024,
+                                   description="Path from GET …/files")) -> Response:
+    import os
+
+    from . import users
+    from .models import ADMIN_FILE_DELETED
+
+    человек = users.человек(s, user_id)
+    полный, отн = users.путь_файла(request.app.state.settings, человек, path)
+    os.unlink(полный)
+    _в_оба(request, ADMIN_FILE_DELETED, user=человек.id, by=admin_user.id,
+           path=отн)
+    return Response(status_code=204)
+
+
+@router.get("/users/{user_id}/files/archive",
+            operation_id="admin_user_files_archive",
+            summary="All of a person's files as one zip",
+            description=("The person's storage as it is on disk, zipped. "
+                         "404 not_found, 403 forbidden."))
+def архив_файлов(user_id: str, request: Request, s: SessionDep,
+                 admin_user: CurrentUser):
+    import os
+
+    from fastapi.responses import FileResponse
+    from starlette.background import BackgroundTask
+
+    from . import users
+    from .models import ADMIN_FILES_ARCHIVED
+
+    человек = users.человек(s, user_id)
+    путь = users.собрать_архив(request.app.state.settings, человек)
+    _в_оба(request, ADMIN_FILES_ARCHIVED, user=человек.id, by=admin_user.id,
+           bytes=os.path.getsize(путь))
+    return FileResponse(путь, media_type="application/zip",
+                        filename=f"koritsu-user-{человек.id[:8]}.zip",
+                        headers={"Cache-Control": "no-store"},
+                        background=BackgroundTask(os.unlink, путь))
 
 
 __all__ = ["router", "require_admin", "UserPatchIn", "UserCreateIn",

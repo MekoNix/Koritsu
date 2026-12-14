@@ -61,6 +61,12 @@ TOKEN_REVOKED = "token_revoked"
 # подробностях — поставщик, и ни одного знака ключа.
 SHARED_KEY_SET = "shared_key_set"
 SHARED_KEY_REVOKED = "shared_key_revoked"
+# Действия владельца над чужим аккаунтом и его файлами.
+USER_DELETED_BY_ADMIN = "user_deleted_by_admin"
+SESSIONS_REVOKED_BY_ADMIN = "sessions_revoked_by_admin"
+ADMIN_FILE_DOWNLOADED = "admin_file_downloaded"
+ADMIN_FILE_DELETED = "admin_file_deleted"
+ADMIN_FILES_ARCHIVED = "admin_files_archived"
 
 
 class SecurityEvent(Base):
@@ -95,4 +101,6 @@ __all__ = ["SecurityEvent", "IP_LEN", "KIND_LEN", "LOGIN_FAILED",
            "ACCOUNT_LOCKED", "ACCOUNT_BLOCKED", "ACCOUNT_UNBLOCKED",
            "USER_CREATED_BY_ADMIN", "REGISTRATION_RATE_LIMITED",
            "RATE_LIMITED", "CSRF_FAILED", "TOKEN_REVOKED", "SHARED_KEY_SET",
-           "SHARED_KEY_REVOKED"]
+           "SHARED_KEY_REVOKED", "USER_DELETED_BY_ADMIN",
+           "SESSIONS_REVOKED_BY_ADMIN", "ADMIN_FILE_DOWNLOADED",
+           "ADMIN_FILE_DELETED", "ADMIN_FILES_ARCHIVED"]

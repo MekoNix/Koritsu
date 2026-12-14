@@ -31,6 +31,7 @@ import { PlansTab } from './PlansTab'
 import { QueueTab } from './QueueTab'
 import { SecurityTab } from './SecurityTab'
 import { SharedKeysTab } from './SharedKeysTab'
+import { UserPage } from './UserPage'
 import { UsersTab } from './UsersTab'
 
 /**
@@ -57,9 +58,13 @@ export const adminRoutes: RouteObject[] = [
       </НаСвоёмИмени>
     ),
     children: [
-      { index: true, element: <Navigate to={`${ADMIN_HOME.replace(/\/$/, '')}/overview`} replace /> },
+      {
+        index: true,
+        element: <Navigate to={`${ADMIN_HOME.replace(/\/$/, '')}/overview`} replace />,
+      },
       { path: 'overview', element: <OverviewTab /> },
       { path: 'users', element: <UsersTab /> },
+      { path: 'users/:userId', element: <UserPage /> },
       { path: 'plans', element: <PlansTab /> },
       { path: 'shared-keys', element: <SharedKeysTab /> },
       { path: 'queue', element: <QueueTab /> },

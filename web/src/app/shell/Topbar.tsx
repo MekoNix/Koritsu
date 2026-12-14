@@ -25,6 +25,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { useT } from '@/i18n'
+import { ADMIN_APP } from '@/lib/adminApp'
 import { hasOwnTutor, toggleAgentPanel, useAgentPanelOpen } from '@/features/agent'
 import { SearchPalette } from '@/features/search/SearchPalette'
 import { hotkeyLabel, useActionHotkey, useHotkeyBinding } from '@/lib/hotkeys'
@@ -80,48 +81,52 @@ export function Topbar({ onOpenMenu, menuOpen = false }: TopbarProps = {}) {
       </div>
 
       <div className="flex shrink-0 items-center gap-s2 rounded-full border border-line bg-surface px-1.5 py-1 shadow-1 max-[640px]:gap-0.5 max-[640px]:px-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="rounded-full text-ink max-[640px]:min-h-[40px] max-[640px]:px-2.5"
-          aria-haspopup="dialog"
-          aria-expanded={searchOpen}
-          onClick={() => setSearchOpen(true)}
-        >
-          <Icon name="search" size={16} />
-          <span className="max-[640px]:sr-only">{t('shell.search.label')}</span>
-          <kbd className="rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted max-[640px]:hidden">
-            {hotkeyLabel(поиск)}
-          </kbd>
-        </Button>
+        {!ADMIN_APP && (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-full text-ink max-[640px]:min-h-[40px] max-[640px]:px-2.5"
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen(true)}
+            >
+              <Icon name="search" size={16} />
+              <span className="max-[640px]:sr-only">{t('shell.search.label')}</span>
+              <kbd className="rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted max-[640px]:hidden">
+                {hotkeyLabel(поиск)}
+              </kbd>
+            </Button>
 
-        {!свойАгент && (
-          <Button
-            variant="agent"
-            size="sm"
-            className="rounded-full max-[640px]:min-h-[40px] max-[640px]:px-2.5"
-            aria-expanded={agentOpen}
-            onClick={toggleAgentPanel}
-          >
-            <Icon name="agent" size={16} />
-            <span className="max-[640px]:sr-only">{t('shell.agent.label')}</span>
-            <kbd className="rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted max-[640px]:hidden">
-              {hotkeyLabel(агент)}
-            </kbd>
-          </Button>
+            {!свойАгент && (
+              <Button
+                variant="agent"
+                size="sm"
+                className="rounded-full max-[640px]:min-h-[40px] max-[640px]:px-2.5"
+                aria-expanded={agentOpen}
+                onClick={toggleAgentPanel}
+              >
+                <Icon name="agent" size={16} />
+                <span className="max-[640px]:sr-only">{t('shell.agent.label')}</span>
+                <kbd className="rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted max-[640px]:hidden">
+                  {hotkeyLabel(агент)}
+                </kbd>
+              </Button>
+            )}
+
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line max-[640px]:hidden" />
+
+            <JobsMenu />
+            <NotificationsBell />
+
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line max-[640px]:hidden" />
+          </>
         )}
-
-        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line max-[640px]:hidden" />
-
-        <JobsMenu />
-        <NotificationsBell />
-
-        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line max-[640px]:hidden" />
 
         <UserMenu />
       </div>
 
-      <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} />
+      {!ADMIN_APP && <SearchPalette open={searchOpen} onOpenChange={setSearchOpen} />}
     </header>
   )
 }

@@ -34,6 +34,8 @@ export type AdminUser = {
    * не то же, что замок за перебор пароля: этот снимает только администратор.
    */
   blocked_at: string | null
+  /** Аккаунт стёрт администратором: от строки осталось надгробие без почты и ника. */
+  erased?: boolean
 }
 
 /** Тело `GET /api/admin/users`. */
@@ -202,4 +204,111 @@ export type UserLlmUsage = {
   summary: SharedKeySpend
   months: ({ month: string } & Record<'own' | 'shared', SpendPart>)[]
   jobs: LlmUsageJob[]
+}
+
+/** Сессия сайта человека: `packages/api/admin/users.py: подробно()`. */
+export type AdminSession = {
+  id: string
+  created_at: string | null
+  last_seen_at: string | null
+  expires_at: string | null
+  revoked_at: string | null
+  user_agent: string
+  ip: string
+  active: boolean
+}
+
+export type AdminApiToken = {
+  id: string
+  name: string
+  prefix: string
+  scopes: string[]
+  created_at: string | null
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+export type AdminModelKey = {
+  id: string
+  provider: string
+  last4: string
+  model: string
+  created_at: string | null
+  revoked_at: string | null
+}
+
+export type AdminWorkspace = {
+  id: string
+  name: string
+  personal: boolean
+  owner: boolean
+  role: string
+  status?: string
+  members: number | null
+  deleted_at: string | null
+}
+
+export type AdminProject = {
+  id: string
+  name: string
+  module: string
+  workspace_id: string
+  workspace_name: string | null
+  created_at: string | null
+  updated_at: string | null
+  deleted_at: string | null
+  bytes: number
+}
+
+export type AdminTemplate = { id: string; name: string; bytes: number; created_at: string | null }
+
+export type AdminJob = {
+  id: string
+  kind: string
+  status: string
+  project_id: string | null
+  spent_units: number
+  created_at: string | null
+  finished_at: string | null
+}
+
+/** Тело `GET /api/admin/users/{user_id}`. */
+export type AdminUserDetail = {
+  user: AdminUser
+  sessions: AdminSession[]
+  api_tokens: AdminApiToken[]
+  model_keys: AdminModelKey[]
+  workspaces: AdminWorkspace[]
+  projects: AdminProject[]
+  /** Работы других людей в пространствах этого человека: уйдут при удалении. */
+  others_projects_in_workspaces: number
+  templates: AdminTemplate[]
+  jobs: AdminJob[]
+  erased: boolean
+}
+
+export type AdminFileKind = 'material' | 'artifact' | 'upload' | 'template' | 'avatar' | 'internal'
+
+/** Файл человека на томе: путь — от его каталога. */
+export type AdminFile = {
+  path: string
+  name: string
+  /** Имя, под которым файл знает человек (оригинал материала, артефакт, шаблон). */
+  label: string | null
+  kind: AdminFileKind
+  size: number
+  modified_at: string
+  project_id: string | null
+  project_name: string | null
+}
+
+/** Тело `GET /api/admin/users/{user_id}/files`. */
+export type AdminFilesPage = { user_id: string; files: AdminFile[]; total_bytes: number }
+
+/** Ответ `DELETE /api/admin/users/{user_id}`. */
+export type AdminUserDeleted = {
+  deleted: boolean
+  user_id: string
+  removed: Record<string, number>
+  others_projects: number
 }

@@ -15,6 +15,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
 import { api, keys as cacheKeys, unwrap } from '@/api'
+import { withBase } from '@/lib/basePath'
 import type { ProviderModels } from '@/features/settings/types'
 
 import type {
@@ -22,7 +23,10 @@ import type {
   AdminPlansPage,
   AdminQueue,
   AdminStats,
+  AdminFilesPage,
   AdminUser,
+  AdminUserDeleted,
+  AdminUserDetail,
   AdminUsersPage,
   CreatedUser,
   SecurityEvent,
@@ -280,4 +284,82 @@ export function useUserLlmUsage(userId: string | null): UseQueryResult<UserLlmUs
         }),
       ),
   })
+}
+
+// ── карточка человека, его файлы и удаление ──────────────────────────────────
+
+export function useAdminUser(userId: string): UseQueryResult<AdminUserDetail> {
+  return useQuery({
+    queryKey: cacheKeys.admin.user(userId),
+    enabled: !!userId,
+    queryFn: () =>
+      unwrap<AdminUserDetail>(
+        api.GET('/api/admin/users/{user_id}', { params: { path: { user_id: userId } } }),
+      ),
+  })
+}
+
+export function useRevokeUserSessions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) =>
+      unwrap<{ revoked: number }>(
+        api.POST('/api/admin/users/{user_id}/sessions/revoke', {
+          params: { path: { user_id: userId } },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: cacheKeys.admin.all }),
+  })
+}
+
+export function useDeleteAdminUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ userId, confirmEmail }: { userId: string; confirmEmail: string }) =>
+      unwrap<AdminUserDeleted>(
+        api.DELETE('/api/admin/users/{user_id}', {
+          params: { path: { user_id: userId } },
+          body: { confirm_email: confirmEmail },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: cacheKeys.admin.all }),
+  })
+}
+
+export function useUserFiles(userId: string): UseQueryResult<AdminFilesPage> {
+  return useQuery({
+    queryKey: cacheKeys.admin.userFiles(userId),
+    enabled: !!userId,
+    queryFn: () =>
+      unwrap<AdminFilesPage>(
+        api.GET('/api/admin/users/{user_id}/files', { params: { path: { user_id: userId } } }),
+      ),
+  })
+}
+
+export function useDeleteUserFile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ userId, path }: { userId: string; path: string }) =>
+      unwrap(
+        api.DELETE('/api/admin/users/{user_id}/files', {
+          params: { path: { user_id: userId }, query: { path } },
+        }),
+      ),
+    onSuccess: (_, { userId }) => {
+      void qc.invalidateQueries({ queryKey: cacheKeys.admin.userFiles(userId) })
+      void qc.invalidateQueries({ queryKey: cacheKeys.admin.user(userId) })
+    },
+  })
+}
+
+/** Адрес скачивания одного файла: обычная ссылка, cookie сессии едет сама. */
+export function userFileUrl(userId: string, path: string): string {
+  return withBase(
+    `/api/admin/users/${encodeURIComponent(userId)}/files/download?path=${encodeURIComponent(path)}`,
+  )
+}
+
+export function userFilesArchiveUrl(userId: string): string {
+  return withBase(`/api/admin/users/${encodeURIComponent(userId)}/files/archive`)
 }
