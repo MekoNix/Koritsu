@@ -32,7 +32,23 @@ describe('embedUrl', () => {
   })
 
   it('светлый режим сайта — светлый редактор', () => {
-    expect(new URL(embedUrl({ dark: false })).searchParams.get('dark')).toBe('0')
+    const url = new URL(embedUrl({ dark: false }))
+    expect(url.searchParams.get('dark')).toBe('0')
+    expect(url.searchParams.get('ui')).toBe('kennedy')
+  })
+
+  it('тёмный режим сайта — тёмная тема редактора, а не только флаг', () => {
+    // `dark=1` тема Kennedy не читает: без `ui=dark` холст оставался белым.
+    expect(new URL(embedUrl({ dark: true })).searchParams.get('ui')).toBe('dark')
+  })
+
+  it('холст без сетки при любом режиме, и сетку гасит адрес, а не XML', () => {
+    expect(new URL(embedUrl({ dark: true })).searchParams.get('grid')).toBe('0')
+    expect(new URL(embedUrl({ dark: false })).searchParams.get('grid')).toBe('0')
+    // Схему в кадр отдаём как есть: её XML ради вида не переписывается.
+    const схема = '<mxGraphModel grid="1"><root/></mxGraphModel>'
+    expect((JSON.parse(loadMessage(схема)) as { xml: string }).xml).toBe(схема)
+    expect(EMPTY_XML).toContain('grid="0"')
   })
 })
 

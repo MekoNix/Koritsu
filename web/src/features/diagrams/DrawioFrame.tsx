@@ -46,6 +46,12 @@ export type DrawioFrameProps = {
 export function DrawioFrame({ xml, onEdited, onStateChange, className }: DrawioFrameProps) {
   const t = useT()
   const { appearance } = useAppearance()
+  // Тему draw.io читает только из адреса, при подъёме: сменить её у живого
+  // кадра сообщением нельзя. Поэтому смена режима сайта поднимает кадр заново
+  // (она входит в `key` и в зависимости слушателя), а схема возвращается в
+  // него тем же `init` → `load` из `последний` — с правками человека, ведь
+  // `autosave` уже отдал их наверх.
+  const тёмный = appearance.mode === 'dark'
   const кадр = useRef<HTMLIFrameElement | null>(null)
   const последний = useRef<string | null>(xml)
   const готов = useRef(false)
@@ -66,7 +72,8 @@ export function DrawioFrame({ xml, onEdited, onStateChange, className }: DrawioF
     [onStateChange],
   )
 
-  // Слушаем кадр. Пересобирается на каждую попытку: у новой попытки новое окно.
+  // Слушаем кадр. Пересобирается на каждую попытку и на смену режима: у
+  // нового подъёма новое окно.
   useEffect(() => {
     готов.current = false
     сменить('connecting')
@@ -98,7 +105,7 @@ export function DrawioFrame({ xml, onEdited, onStateChange, className }: DrawioF
       window.removeEventListener('message', слушать)
       window.clearTimeout(срок)
     }
-  }, [попытка, сменить])
+  }, [попытка, тёмный, сменить])
 
   // Новая схема — показать её, но только если кадру уже есть что слушать.
   useEffect(() => {
@@ -132,10 +139,10 @@ export function DrawioFrame({ xml, onEdited, onStateChange, className }: DrawioF
   return (
     <div className={cn('relative', className)}>
       <iframe
-        key={попытка}
+        key={`${попытка}-${тёмный ? 'dark' : 'light'}`}
         ref={кадр}
         title={t('diagrams.preview.title')}
-        src={embedUrl({ dark: appearance.mode === 'dark' })}
+        src={embedUrl({ dark: тёмный })}
         className="h-full w-full border-0 bg-surface"
         // `sandbox` здесь намеренно нет. Кадр и так на чужом домене, то есть до
         // нашей cookie и нашего DOM не достаёт по самому правилу происхождения;

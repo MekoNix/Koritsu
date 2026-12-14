@@ -44,8 +44,31 @@ export const VIEWER_ORIGIN = 'https://viewer.diagrams.net'
  * `load` редактор висит на заставке, и человек читает это как «не загрузилось».
  */
 export const EMPTY_XML =
-  '<mxGraphModel dx="800" dy="600" grid="1" page="1">' +
+  '<mxGraphModel dx="800" dy="600" grid="0" page="1">' +
   '<root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>'
+
+/**
+ * Вид редактора: тема под режим сайта и холст без сетки.
+ *
+ * **Тёмный режим** — `ui=dark` вместе с `dark=1`. Одного `dark=1` мало:
+ * draw.io читает его только в темах Sketch/Minimal/Simple, а в теме по
+ * умолчанию (Kennedy) холст оставался белым на тёмном сайте. `ui=dark` — та же
+ * Kennedy, но тёмная; светлому сайту — явная `ui=kennedy` и `dark=0`, чтобы
+ * редактор не подхватил тёмный вид из собственных настроек браузера.
+ *
+ * **Сетки нет** — `grid=0`. Параметр адреса, а не правка XML: по документации
+ * draw.io он берёт верх над атрибутом `grid` в самой схеме (службы пишут
+ * `grid="1"`), в том числе при смене страниц. Поэтому сетка гаснет и у новых,
+ * и у уже сохранённых схем, а их XML не переписывается ради того, как они
+ * выглядят у нас.
+ */
+export function viewParams(dark: boolean): Record<string, string> {
+  return {
+    ui: dark ? 'dark' : 'kennedy',
+    dark: dark ? '1' : '0',
+    grid: '0',
+  }
+}
 
 export type EmbedOptions = {
   /** Тёмный ли сейчас сайт: у редактора своя тема, и она обязана совпадать. */
@@ -72,7 +95,7 @@ export function embedUrl({ dark, lang = 'ru' }: EmbedOptions): string {
     noExitBtn: '1',
     saveAndExit: '0',
     modified: 'unsavedChanges',
-    dark: dark ? '1' : '0',
+    ...viewParams(dark),
     lang,
   })
   return `${EMBED_ORIGIN}/?${params.toString()}`
@@ -111,7 +134,7 @@ export function drawioWindowUrl(
     embed: '1',
     proto: 'json',
     spin: '1',
-    dark: dark ? '1' : '0',
+    ...viewParams(dark),
     lang,
     title,
   }
