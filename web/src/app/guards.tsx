@@ -23,7 +23,8 @@ import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 
 import { useBootstrap, useIsAdmin } from '@/api/hooks'
-import { ForbiddenState, SkeletonLines } from '@/ui'
+import { ADMIN_APP } from '@/lib/adminApp'
+import { SkeletonLines } from '@/ui'
 
 function Waiting() {
   return (
@@ -52,6 +53,14 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
   const { isAdmin, isLoading } = useIsAdmin()
 
   if (isLoading || isAdmin === undefined) return <Waiting />
-  if (!isAdmin) return <ForbiddenState />
+  // Не админ — на главную, без экрана «нет доступа»: он сообщал бы, что
+  // админка здесь есть. В отдельной сборке админки главная — основной сайт.
+  if (!isAdmin) {
+    if (ADMIN_APP) {
+      window.location.replace(`${window.location.protocol}//${window.location.hostname}/`)
+      return <Waiting />
+    }
+    return <Navigate to="/" replace />
+  }
   return <>{children}</>
 }

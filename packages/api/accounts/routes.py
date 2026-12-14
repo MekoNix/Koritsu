@@ -87,6 +87,8 @@ users_router = APIRouter(prefix="/users", tags=["auth"])
 # не двумя литералами: два литерала разойдутся на первой же правке текста, и
 # разойдутся молча — тест на утечку сравнивает ответы целиком.
 РЕГИСТРАЦИЯ_ПРИНЯТА = {"status": "confirmation_sent"}
+# Подтверждение почты выключено (`KORITSU_EMAIL_CONFIRM=no`): аккаунт готов сразу.
+РЕГИСТРАЦИЯ_ГОТОВА = {"status": "registered"}
 СБРОС_ОТПРАВЛЕН = {"status": "reset_sent"}
 
 
@@ -310,6 +312,16 @@ def register(тело: RegisterIn, request: Request, s: SessionDep) -> dict:
     требовать_свободный_ник(s, ключ_ника(ник))
 
     user = найти_по_почте(s, тело.email)
+    if not request.app.state.settings.email_confirm:
+        # Без подтверждения: аккаунт заводится подтверждённым, письма нет.
+        # Ответ тот же и для занятой почты — проверялкой адресов он не станет.
+        if user is None:
+            user = создать_пользователя(s, тело.email, тело.password, ник)
+            user.email_confirmed_at = now()
+            событие(request, "registered", user=user.id)
+        else:
+            событие(request, "register_existing", user=user.id)
+        return dict(РЕГИСТРАЦИЯ_ГОТОВА)
     if user is None:
         user = создать_пользователя(s, тело.email, тело.password, ник)
         _письмо(request, user, s, CONFIRM)
@@ -397,7 +409,7 @@ def login(тело: LoginIn, request: Request, response: Response,
         событие(request, "login_blocked", user=user.id)
         отказать_заблокированному(user)
 
-    if user.email_confirmed_at is None:
+    if user.email_confirmed_at is None and settings.email_confirm:
         # Неудачей входа это не считаем: пароль верный, человек свой, и
         # запирать его аккаунт за неоткрытое письмо не за что.
         событие(request, "login_unconfirmed", user=user.id)

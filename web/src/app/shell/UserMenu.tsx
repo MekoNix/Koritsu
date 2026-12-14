@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { useIsAdmin, useLogout, useMe } from '@/api/hooks'
 import { useT } from '@/i18n'
+import { ADMIN_APP, ADMIN_HOME } from '@/lib/adminApp'
 import { адресАдминки, админкаНаЭтомИмени, доменАдминки } from '@/lib/adminHost'
 import {
   Avatar,
@@ -44,8 +45,11 @@ export function UserMenu() {
   // и пункт ведёт обычным переходом. Есть — уводим на её имя.
   const открытьАдминку = () => {
     if (доменАдминки() && !админкаНаЭтомИмени()) window.location.assign(адресАдминки())
-    else navigate('/admin')
+    else navigate(ADMIN_HOME)
   }
+  // Админка отдельной сборкой под секретным путём: основной сайт этого пути не
+  // знает (и знать не должен), поэтому пункта меню на чужом имени нет.
+  const пунктАдминки = isAdmin && (ADMIN_APP || !доменАдминки() || админкаНаЭтомИмени())
 
   return (
     <MenuRoot>
@@ -72,7 +76,7 @@ export function UserMenu() {
         <MenuItem icon={<Icon name="dashboard" size={18} />} onSelect={() => navigate('/')}>
           {t('shell.user.dashboard')}
         </MenuItem>
-        {isAdmin ? (
+        {пунктАдминки ? (
           <MenuItem icon={<Icon name="shield" size={18} />} onSelect={открытьАдминку}>
             {t('shell.user.admin')}
           </MenuItem>

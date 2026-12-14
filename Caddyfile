@@ -200,8 +200,9 @@
 # (`web/src/api/schema.d.ts`, `pnpm gen:api`), в браузер уезжают готовые типы.
 (описание_своим) {
 	@описание_чужим {
+		# Описание API на основном сайте закрыто всем: в нём перечислены
+		# маршруты админки. Своим оно открыто под секретным путём админки.
 		path /openapi.json /docs /docs/*
-		not remote_ip {$KORITSU_ADMIN_ALLOW:127.0.0.1/32 ::1}
 	}
 	handle @описание_чужим {
 		respond 404
@@ -380,18 +381,22 @@ Disallow: /
 	# Звёздочка у `redir` обязательна: без неё Caddy принимает адрес назначения,
 	# начинающийся с косой, за матчер пути — и увод молча перестаёт работать
 	# (проверено запуском: ответ был пустой 200 вместо 308).
-	@голый_префикс path_regexp ^{$KORITSU_BASE_PATH}$
+	# Админка — отдельная сборка сайта (`/srv/admin`, `web/Dockerfile`) под
+	# секретным путём `KORITSU_ADMIN_PATH`, а не основной сайт с `/admin`:
+	# путь не лежит в JS основного сайта. Мимо пути — голый 404.
+	@голый_префикс path_regexp ^{$KORITSU_ADMIN_PATH}$
 	handle @голый_префикс {
-		redir * {$KORITSU_BASE_PATH}/ 308
+		redir * {$KORITSU_ADMIN_PATH}/ 308
 	}
 
-	handle_path {$KORITSU_BASE_PATH}/* {
-		# Та же служба и тот же `dist`, что у сайта: админка — часть того же
-		# приложения, а не второй сайт. Разделены у них имя, cookie сессии и
-		# список адресов, а не код.
+	handle_path {$KORITSU_ADMIN_PATH}/* {
 		import service
 		handle {
-			import static
+			header /assets/* Cache-Control "public, max-age=31536000, immutable"
+			header ?Cache-Control "no-cache"
+			root * /srv/admin
+			try_files {path} /index.html
+			file_server
 		}
 	}
 

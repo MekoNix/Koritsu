@@ -285,6 +285,12 @@ class Settings:
     # Читает выключатель реестр модулей, по окружению (`modules/asm`); поле
     # здесь — чтобы мусор в переменной ронял старт, как у любой настройки.
     asm_enabled: bool = False
+    # ── подтверждение почты ──────────────────────────────────────────────────
+    # `KORITSU_EMAIL_CONFIRM`, умолч. да. Нет — аккаунт подтверждён сразу при
+    # регистрации, письмо не отправляется, вход не ждёт ссылки. Для стенда
+    # закрытой проверки, где почта не настроена: иначе зарегистрироваться
+    # можно, а войти нельзя.
+    email_confirm: bool = True
     #
     # TASM и TLINK приходят каталогом с машины выката и в репозиторий не
     # кладутся, поэтому путь к ним — настройка, а не константа образа. Пусто —
@@ -591,6 +597,7 @@ class Settings:
             preview_per_minute=_int(env, "PREVIEW_PER_MINUTE", 30),
             ink_batch_per_line=_bool(env, "INK_BATCH_PER_LINE", False),
             asm_enabled=_bool(env, "ASM_ENABLED", False),
+            email_confirm=_bool(env, "EMAIL_CONFIRM", True),
             asm_tools=(get("ASM_TOOLS") or "").strip(),
             asm_dosbox=(get("ASM_DOSBOX") or "").strip(),
             asm_debugx=(get("ASM_DEBUGX") or "").strip(),

@@ -25,6 +25,7 @@
  *
  * Добавили область с новым отрезком адреса — допишите строку в `ЗАГРУЗЧИКИ`.
  */
+import { ADMIN_APP } from '@/lib/adminApp'
 import { Suspense, lazy, useMemo, type ComponentType } from 'react'
 import { useLocation, useRoutes, type RouteObject } from 'react-router-dom'
 
@@ -100,7 +101,8 @@ function AreaFallback() {
 /** Область по адресу — с ленивой загрузкой её куска. */
 export function AreaOutlet() {
   const { pathname } = useLocation()
-  const ключ = pathname.split('/')[1] ?? ''
+  // Отдельная сборка админки (`lib/adminApp`): любая область — админка.
+  const ключ = ADMIN_APP ? 'admin' : (pathname.split('/')[1] ?? '')
   const Area = useMemo(() => областьКомпонент(ключ), [ключ])
   return (
     <Suspense fallback={<AreaFallback />}>

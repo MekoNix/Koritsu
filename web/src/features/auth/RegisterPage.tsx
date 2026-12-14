@@ -15,7 +15,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { api, unwrap } from '@/api'
 import { useT } from '@/i18n'
@@ -29,6 +29,7 @@ import { useAuthError } from './useAuthForm'
 export function RegisterPage() {
   const t = useT()
   const [sentTo, setSentTo] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -39,7 +40,14 @@ export function RegisterPage() {
   const signUp = useMutation({
     mutationFn: (values: RegisterValues) =>
       unwrap(api.POST('/api/auth/register', { body: values })),
-    onSuccess: (_data, values) => setSentTo(values.email),
+    onSuccess: (data, values) => {
+      // Подтверждение почты выключено на службе — аккаунт готов, сразу ко входу.
+      if ((data as { status?: string } | undefined)?.status === 'registered') {
+        navigate('/auth/login', { replace: true, state: { registered: true } })
+        return
+      }
+      setSentTo(values.email)
+    },
     onError: (e) => handle(e, ['email', 'nickname', 'password']),
   })
 

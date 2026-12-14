@@ -22,6 +22,7 @@ import { Navigate, type RouteObject } from 'react-router-dom'
 
 import { RequireAdmin } from '@/app/guards'
 import { NotFoundPage } from '@/app/NotFoundPage'
+import { ADMIN_APP, ADMIN_HOME } from '@/lib/adminApp'
 import { админкаНаЭтомИмени } from '@/lib/adminHost'
 
 import { AdminPage } from './AdminPage'
@@ -46,7 +47,8 @@ function НаСвоёмИмени({ children }: { children: ReactNode }) {
 
 export const adminRoutes: RouteObject[] = [
   {
-    path: 'admin',
+    // В отдельной сборке админка — корень сайта: маршрут без пути.
+    ...(ADMIN_APP ? {} : { path: 'admin' }),
     element: (
       <НаСвоёмИмени>
         <RequireAdmin>
@@ -62,7 +64,7 @@ export const adminRoutes: RouteObject[] = [
       { path: 'shared-keys', element: <SharedKeysTab /> },
       { path: 'queue', element: <QueueTab /> },
       { path: 'security', element: <SecurityTab /> },
-      { path: '*', element: <Navigate to="/admin/overview" replace /> },
+      { path: '*', element: <Navigate to={`${ADMIN_HOME.replace(/\/$/, '')}/overview`} replace /> },
     ],
   },
 ]

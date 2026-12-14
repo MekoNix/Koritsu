@@ -137,6 +137,8 @@ services:
         # конце — иначе страница загрузится, а скрипты к ней не приедут.
         # Подробности и пример — в `.env.example`.
         VITE_BASE_PATH: "${VITE_BASE_PATH:-/}"
+        # Секретный путь админки: вторая сборка сайта (`web/Dockerfile`).
+        KORITSU_ADMIN_PATH: "${KORITSU_ADMIN_PATH:-}"
     image: koritsu-web:local
     depends_on:
       api:
@@ -179,6 +181,7 @@ services:
       # Куда Caddy отдаёт страницы сайта: Anubis (умолчание) или `127.0.0.1:8080`
       # мимо него. Anubis выключается этой строкой в `.env`, без правки файлов.
       KORITSU_SITE_UPSTREAM: "${KORITSU_SITE_UPSTREAM:-anubis:8923}"
+      KORITSU_ADMIN_PATH: "${KORITSU_ADMIN_PATH:-}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

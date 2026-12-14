@@ -72,9 +72,20 @@ ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 # кода, который не сходится по типам, не нужен никому.
 RUN pnpm build
 
+# Вторая сборка — админка отдельным сайтом (`src/lib/adminApp.ts`): под
+# секретным путём `KORITSU_ADMIN_PATH`, который так и не попадает в JS
+# основного сайта. Пути нет — нет и сборки, каталог остаётся пустым.
+ARG KORITSU_ADMIN_PATH=
+RUN mkdir -p /app/dist-admin \
+    && if [ -n "$KORITSU_ADMIN_PATH" ]; then \
+         VITE_ADMIN_APP=1 VITE_BASE_PATH="${KORITSU_ADMIN_PATH}/" \
+           pnpm exec vite build --outDir dist-admin --emptyOutDir; \
+       fi
+
 # ── итог: только файлы, отданные Caddy ───────────────────────────────────────
 # Ни Node, ни pnpm, ни исходников: всё, что здесь есть сверх базового Caddy, —
 # каталог собранной статики.
 FROM caddy:2-alpine
 
 COPY --from=build /app/dist /srv/web
+COPY --from=build /app/dist-admin /srv/admin
