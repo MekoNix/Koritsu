@@ -16,20 +16,11 @@
 import { NavLink, Outlet } from 'react-router-dom'
 
 import { useT } from '@/i18n'
-import { ADMIN_HOME } from '@/lib/adminApp'
+import { ADMIN_APP, ADMIN_HOME } from '@/lib/adminApp'
 import { cn } from '@/lib/cn'
-import { Icon, type IconName } from '@/ui'
+import { Icon } from '@/ui'
 
-type Tab = { to: string; key: string; icon: IconName }
-
-const TABS: readonly Tab[] = [
-  { to: 'overview', key: 'overview', icon: 'chart' },
-  { to: 'users', key: 'users', icon: 'users' },
-  { to: 'plans', key: 'plans', icon: 'wallet' },
-  { to: 'shared-keys', key: 'sharedKeys', icon: 'key' },
-  { to: 'queue', key: 'queue', icon: 'queue' },
-  { to: 'security', key: 'security', icon: 'shield' },
-]
+import { ADMIN_TABS as TABS } from './nav'
 
 export function AdminPage() {
   const t = useT()
@@ -42,28 +33,31 @@ export function AdminPage() {
         <p className="mt-1 max-w-[80ch] text-sm text-muted">{t('admin.subtitle')}</p>
       </header>
 
-      <nav className="flex gap-s1 border-b border-line" aria-label={t('admin.title')}>
-        {TABS.map((tab) => (
-          <NavLink
-            key={tab.to}
-            // От корня админки, а не от текущего адреса: в отдельной сборке
-            // (`lib/adminApp`) область сидит на `*`, и относительная ссылка
-            // дописалась бы к открытой вкладке — `/overview/users`.
-            to={`${ADMIN_HOME.replace(/\/$/, '')}/${tab.to}`}
-            className={({ isActive }) =>
-              cn(
-                '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium no-underline',
-                isActive
-                  ? 'border-accent text-ink-strong'
-                  : 'border-transparent text-muted hover:text-ink',
-              )
-            }
-          >
-            <Icon name={tab.icon} size={16} />
-            {t(`admin.tab.${tab.key}`)}
-          </NavLink>
-        ))}
-      </nav>
+      {/* В отдельной сборке вкладки живут в сайдбаре. */}
+      {!ADMIN_APP && (
+        <nav className="flex gap-s1 border-b border-line" aria-label={t('admin.title')}>
+          {TABS.map((tab) => (
+            <NavLink
+              key={tab.to}
+              // От корня админки, а не от текущего адреса: в отдельной сборке
+              // (`lib/adminApp`) область сидит на `*`, и относительная ссылка
+              // дописалась бы к открытой вкладке — `/overview/users`.
+              to={`${ADMIN_HOME.replace(/\/$/, '')}/${tab.to}`}
+              className={({ isActive }) =>
+                cn(
+                  '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium no-underline',
+                  isActive
+                    ? 'border-accent text-ink-strong'
+                    : 'border-transparent text-muted hover:text-ink',
+                )
+              }
+            >
+              <Icon name={tab.icon} size={16} />
+              {t(`admin.tab.${tab.key}`)}
+            </NavLink>
+          ))}
+        </nav>
+      )}
 
       <Outlet />
     </section>

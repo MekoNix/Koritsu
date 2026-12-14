@@ -23,8 +23,10 @@
  * оба.
  */
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { useT } from '@/i18n'
+import { ADMIN_HOME } from '@/lib/adminApp'
 import {
   Avatar,
   Button,
@@ -45,7 +47,10 @@ import { countAdmins, filterUsers, pageCount, pageOf } from './filter'
 import { CsvButton, SortHeader } from './parts'
 import {
   filterByPlan,
+  filterByRole,
+  filterBySpend,
   filterByStatus,
+  hideErased,
   nextSort,
   planCounts,
   sortRows,
@@ -53,7 +58,6 @@ import {
   userStatus,
   type SortState,
 } from './table'
-import { UserDialog } from './UserDialog'
 import type { AdminUser } from './types'
 
 const TD = 'border-b border-line px-3 py-2 align-middle'
@@ -100,14 +104,29 @@ export function UsersTab() {
   const [status, setStatus] = useState('')
   const [sort, setSort] = useState<SortState<Col>>(null)
   const [page, setPage] = useState(1)
-  const [opened, setOpened] = useState<AdminUser | null>(null)
+  const [role, setRole] = useState('')
+  const [spend, setSpend] = useState('')
   const [creating, setCreating] = useState(false)
+  const navigate = useNavigate()
+  const открыть = (user: AdminUser) =>
+    navigate(`${ADMIN_HOME.replace(/\/$/, '')}/users/${encodeURIComponent(user.id)}`)
 
   const all = useMemo(() => users.data ?? [], [users.data])
-  const планы = useMemo(() => planCounts(all), [all])
+  const живые = useMemo(() => hideErased(all, ''), [all])
+  const планы = useMemo(() => planCounts(живые), [живые])
   const found = useMemo(
-    () => sortOf(filterByStatus(filterByPlan(filterUsers(all, query), plan), status), sort),
-    [all, query, plan, status, sort],
+    () =>
+      sortOf(
+        filterBySpend(
+          filterByRole(
+            filterByStatus(filterByPlan(filterUsers(hideErased(all, status), query), plan), status),
+            role,
+          ),
+          spend,
+        ),
+        sort,
+      ),
+    [all, query, plan, status, role, spend, sort],
   )
   const pages = pageCount(found.length)
   const current = Math.min(page, pages)
@@ -167,10 +186,36 @@ export function UsersTab() {
             </option>
           ))}
         </Select>
+        <Select
+          aria-label={t('admin.users.roleFilter')}
+          value={role}
+          onChange={(e) => {
+            setRole(e.target.value)
+            setPage(1)
+          }}
+          className="w-[180px]"
+        >
+          <option value="">{t('admin.users.roleAll')}</option>
+          <option value="admin">{t('admin.users.roleAdmin')}</option>
+          <option value="user">{t('admin.users.roleUser')}</option>
+        </Select>
+        <Select
+          aria-label={t('admin.users.spendFilter')}
+          value={spend}
+          onChange={(e) => {
+            setSpend(e.target.value)
+            setPage(1)
+          }}
+          className="w-[220px]"
+        >
+          <option value="">{t('admin.users.spendAll')}</option>
+          <option value="shared">{t('admin.users.spendShared')}</option>
+          <option value="none">{t('admin.users.spendNone')}</option>
+        </Select>
         <span className="text-xs text-muted">
-          {query || plan || status
-            ? t('admin.users.found', { found: found.length, total: all.length })
-            : t('admin.users.total', { total: all.length, admins: countAdmins(all) })}
+          {query || plan || status || role || spend
+            ? t('admin.users.found', { found: found.length, total: живые.length })
+            : t('admin.users.total', { total: живые.length, admins: countAdmins(живые) })}
         </span>
         <span className="grow" />
         <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
@@ -258,11 +303,11 @@ export function UsersTab() {
                     key={user.id}
                     tabIndex={0}
                     role="button"
-                    onClick={() => setOpened(user)}
+                    onClick={() => открыть(user)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
-                        setOpened(user)
+                        открыть(user)
                       }
                     }}
                     className="cursor-pointer hover:bg-surface-2 focus-visible:bg-surface-2"
@@ -348,14 +393,6 @@ export function UsersTab() {
           </div>
         )}
       </div>
-
-      <UserDialog
-        user={opened}
-        onClose={() => {
-          setOpened(null)
-          void users.refetch()
-        }}
-      />
 
       <CreateUserDialog
         open={creating}

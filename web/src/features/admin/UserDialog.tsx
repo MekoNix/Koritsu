@@ -341,7 +341,7 @@ const TD = 'border-b border-line px-3 py-1.5 align-top'
  * история — это десятки строк на человека, и тащить её на всех ради одной
  * открытой карточки незачем.
  */
-function LlmSpendCard({ user }: { user: AdminUser }) {
+export function LlmSpendCard({ user }: { user: AdminUser }) {
   const t = useT()
   const история = useUserLlmUsage(user.id)
   const сводка = история.data?.summary ?? user.llm_spend

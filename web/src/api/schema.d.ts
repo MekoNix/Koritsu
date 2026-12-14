@@ -1331,10 +1331,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One person: card, sessions, keys, works and jobs
+         * @description The person card as in the list, plus sessions, API tokens (prefix only), provider keys (last four characters), workspaces, works with their size on disk, report templates and the latest jobs. 404 not_found, 403 forbidden.
+         */
+        get: operations["admin_get_user"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a person and everything they own
+         * @description Deletes the person's works, workspaces (with the works of others in them), templates, jobs, keys, tokens, sessions and notifications, and their files on disk. Provider spend records are kept and stay attached to an anonymous account record without email, nickname or password. `confirm_email` must equal the person's email. 400 cannot_delete_self, 400 confirmation_mismatch, 409 user_busy (running jobs were asked to stop and the account was blocked; retry shortly), 404 not_found, 403 forbidden.
+         */
+        delete: operations["admin_delete_user"];
         options?: never;
         head?: never;
         /**
@@ -1524,6 +1532,90 @@ export interface paths {
          * @description What one person spent at the provider: per calendar month for the last `months` months, own key and shared key apart, and the latest jobs that called a model with their tokens, dollars, model and key source. 404 not_found, 403 forbidden.
          */
         get: operations["admin_user_llm_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a person out everywhere
+         * @description Revokes every live session of the person. API tokens are left alone. 404 not_found, 403 forbidden.
+         */
+        post: operations["admin_revoke_user_sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A person's files on disk
+         * @description Every regular file in the person's storage: materials, built artifacts, uploads waiting for parsing, report templates, the avatar and internal project files. Paths are relative to the person's storage. 404 not_found, 403 forbidden.
+         */
+        get: operations["admin_user_files"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of a person's files
+         * @description Removes the file from disk. Project indexes that named it are not rewritten. 400 invalid_path, 404 not_found, 403 forbidden.
+         */
+        delete: operations["admin_user_file_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/files/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one of a person's files
+         * @description Always an attachment with octet-stream type. 400 invalid_path, 404 not_found, 403 forbidden.
+         */
+        get: operations["admin_user_file_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}/files/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All of a person's files as one zip
+         * @description The person's storage as it is on disk, zipped. 404 not_found, 403 forbidden.
+         */
+        get: operations["admin_user_files_archive"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8459,6 +8551,17 @@ export interface components {
              */
             default_cap_usd: number;
         };
+        /**
+         * UserDeleteIn
+         * @description Тело `DELETE /api/admin/users/{id}`: почта человека как подтверждение.
+         */
+        UserDeleteIn: {
+            /**
+             * Confirm Email
+             * @description The person's email, typed to confirm
+             */
+            confirm_email: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -11219,6 +11322,16 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Substring of email or nickname, or an exact id */
+                q?: string | null;
+                /** @description Only blocked / not blocked */
+                blocked?: boolean | null;
+                /** @description Only administrators / others */
+                admin?: boolean | null;
+                /** @description Only deleted / live accounts */
+                deleted?: boolean | null;
+                /** @description Only people who used the shared key this month / did not */
+                shared_spend?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -11263,6 +11376,76 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_get_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_delete_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11672,6 +11855,169 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_revoke_user_sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_user_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_user_file_delete: {
+        parameters: {
+            query: {
+                /** @description Path from GET …/files */
+                path: string;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_user_file_download: {
+        parameters: {
+            query: {
+                /** @description Path from GET …/files */
+                path: string;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_user_files_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */

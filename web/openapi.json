@@ -4139,6 +4139,97 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 320
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Substring of email or nickname, or an exact id",
+       "title": "Q"
+      },
+      "description": "Substring of email or nickname, or an exact id"
+     },
+     {
+      "name": "blocked",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only blocked / not blocked",
+       "title": "Blocked"
+      },
+      "description": "Only blocked / not blocked"
+     },
+     {
+      "name": "admin",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only administrators / others",
+       "title": "Admin"
+      },
+      "description": "Only administrators / others"
+     },
+     {
+      "name": "deleted",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only deleted / live accounts",
+       "title": "Deleted"
+      },
+      "description": "Only deleted / live accounts"
+     },
+     {
+      "name": "shared_spend",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only people who used the shared key this month / did not",
+       "title": "Shared Spend"
+      },
+      "description": "Only people who used the shared key this month / did not"
      }
     ],
     "responses": {
@@ -4247,6 +4338,102 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Admin Patch User"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "One person: card, sessions, keys, works and jobs",
+    "description": "The person card as in the list, plus sessions, API tokens (prefix only), provider keys (last four characters), workspaces, works with their size on disk, report templates and the latest jobs. 404 not_found, 403 forbidden.",
+    "operationId": "admin_get_user",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin Get User"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Delete a person and everything they own",
+    "description": "Deletes the person's works, workspaces (with the works of others in them), templates, jobs, keys, tokens, sessions and notifications, and their files on disk. Provider spend records are kept and stay attached to an anonymous account record without email, nickname or password. `confirm_email` must equal the person's email. 400 cannot_delete_self, 400 confirmation_mismatch, 409 user_busy (running jobs were asked to stop and the account was blocked; retry shortly), 404 not_found, 403 forbidden.",
+    "operationId": "admin_delete_user",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserDeleteIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin Delete User"
         }
        }
       }
@@ -4756,6 +4943,236 @@
          "additionalProperties": true,
          "title": "Response Admin User Llm Usage"
         }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/sessions/revoke": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Sign a person out everywhere",
+    "description": "Revokes every live session of the person. API tokens are left alone. 404 not_found, 403 forbidden.",
+    "operationId": "admin_revoke_user_sessions",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin Revoke User Sessions"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/files": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "A person's files on disk",
+    "description": "Every regular file in the person's storage: materials, built artifacts, uploads waiting for parsing, report templates, the avatar and internal project files. Paths are relative to the person's storage. 404 not_found, 403 forbidden.",
+    "operationId": "admin_user_files",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin User Files"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Delete one of a person's files",
+    "description": "Removes the file from disk. Project indexes that named it are not rewritten. 400 invalid_path, 404 not_found, 403 forbidden.",
+    "operationId": "admin_user_file_delete",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     },
+     {
+      "name": "path",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "Path from GET …/files",
+       "title": "Path"
+      },
+      "description": "Path from GET …/files"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/files/download": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Download one of a person's files",
+    "description": "Always an attachment with octet-stream type. 400 invalid_path, 404 not_found, 403 forbidden.",
+    "operationId": "admin_user_file_download",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     },
+     {
+      "name": "path",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 1024,
+       "description": "Path from GET …/files",
+       "title": "Path"
+      },
+      "description": "Path from GET …/files"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/users/{user_id}/files/archive": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "All of a person's files as one zip",
+    "description": "The person's storage as it is on disk, zipped. 404 not_found, 403 forbidden.",
+    "operationId": "admin_user_files_archive",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
        }
       }
      },
@@ -22399,6 +22816,22 @@
     ],
     "title": "SharedBudgetIn",
     "description": "Тело `PUT /api/admin/shared-budget`: потолок по умолчанию в долларах."
+   },
+   "UserDeleteIn": {
+    "properties": {
+     "confirm_email": {
+      "type": "string",
+      "maxLength": 320,
+      "title": "Confirm Email",
+      "description": "The person's email, typed to confirm"
+     }
+    },
+    "type": "object",
+    "required": [
+     "confirm_email"
+    ],
+    "title": "UserDeleteIn",
+    "description": "Тело `DELETE /api/admin/users/{id}`: почта человека как подтверждение."
    }
   }
  },

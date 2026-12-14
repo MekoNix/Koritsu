@@ -235,6 +235,10 @@ export const keys = {
     sharedBudget: ['admin', 'shared-budget'] as const,
     /** Расход поставщика одного человека по месяцам и заданиям. */
     userLlmUsage: (userId: string) => ['admin', 'llm-usage', userId] as const,
+    /** Карточка человека целиком: `GET /api/admin/users/{id}`. */
+    user: (userId: string) => ['admin', 'user', userId] as const,
+    /** Файлы человека на томе: `GET /api/admin/users/{id}/files`. */
+    userFiles: (userId: string) => ['admin', 'user-files', userId] as const,
   },
   // Схемы. Ключи свои, а не чужие `projects.*`, намеренно: под теми
   // лежат формы проектов, и гасить их своим списком схем значило бы сбрасывать

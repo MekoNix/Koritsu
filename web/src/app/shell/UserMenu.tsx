@@ -65,17 +65,26 @@ export function UserMenu() {
               шапка меняется тем же рендером, без перезагрузки страницы. */}
           <Avatar id={me?.id} size={26} version={me?.avatar_version} />
           {/* На узком экране — только аватар: имя и стрелка сдвигали бы шапку за край. */}
-          <span className="max-w-[180px] truncate text-sm font-medium text-ink max-[640px]:hidden">{name}</span>
+          <span className="max-w-[180px] truncate text-sm font-medium text-ink max-[640px]:hidden">
+            {name}
+          </span>
           <Icon name="chevronDown" size={14} className="text-muted max-[640px]:hidden" />
         </Button>
       </MenuTrigger>
       <MenuContent>
-        <MenuItem icon={<Icon name="settings" size={18} />} onSelect={() => navigate('/settings')}>
-          {t('shell.user.settings')}
-        </MenuItem>
-        <MenuItem icon={<Icon name="dashboard" size={18} />} onSelect={() => navigate('/')}>
-          {t('shell.user.dashboard')}
-        </MenuItem>
+        {!ADMIN_APP && (
+          <>
+            <MenuItem
+              icon={<Icon name="settings" size={18} />}
+              onSelect={() => navigate('/settings')}
+            >
+              {t('shell.user.settings')}
+            </MenuItem>
+            <MenuItem icon={<Icon name="dashboard" size={18} />} onSelect={() => navigate('/')}>
+              {t('shell.user.dashboard')}
+            </MenuItem>
+          </>
+        )}
         {пунктАдминки ? (
           <MenuItem icon={<Icon name="shield" size={18} />} onSelect={открытьАдминку}>
             {t('shell.user.admin')}

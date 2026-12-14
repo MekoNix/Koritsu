@@ -258,11 +258,20 @@ def карточка_человека(user, settings: Settings, *, bytes_used: i
         "created_at": iso(user.created_at),
         "deleted_at": iso(user.deleted_at),
         "blocked_at": iso(user.blocked_at),
+        "erased": user.deleted_at is not None
+        and (user.email or "").endswith("@deleted.invalid"),
     }
 
 
-def люди(s: Session, settings: Settings, *, limit: int = 200) -> list[dict]:
-    """Список людей с планом, квотой и расходом за месяц."""
+def люди(s: Session, settings: Settings, *, limit: int = 200,
+         q: str | None = None, blocked: bool | None = None,
+         admin: bool | None = None, deleted: bool | None = None,
+         shared_spend: bool | None = None) -> list[dict]:
+    """Список людей с планом, квотой и расходом за месяц.
+
+    Отбор по почте, нику или идентификатору (`q`) и по флагам — в базе;
+    «тратил ли общий ключ в этом месяце» — по уже посчитанной сумме.
+    """
     from ..accounts.models import User
     from ..jobs.service import расход_за_месяц
     from ..projects import bytes_used
@@ -272,8 +281,28 @@ def люди(s: Session, settings: Settings, *, limit: int = 200) -> list[dict]:
     # Деньги поставщика — тоже одной группировкой на всех; потолок по
     # умолчанию — одним чтением, а не на строку.
     деньги = spend.по_людям(s)
-    строки = list(s.scalars(select(User).order_by(User.created_at.desc())
-                            .limit(max(1, min(limit, 1000)))))
+    запрос = select(User).order_by(User.created_at.desc())
+    if q and q.strip():
+        шаблон = "%" + q.strip().casefold().replace("\\", "\\\\").replace(
+            "%", "\\%").replace("_", "\\_") + "%"
+        запрос = запрос.where(func.lower(User.email).like(шаблон, escape="\\")
+                              | func.lower(User.nickname).like(шаблон, escape="\\")
+                              | User.nickname_key.like(шаблон, escape="\\")
+                              | (User.id == q.strip()))
+    if blocked is not None:
+        запрос = запрос.where(User.blocked_at.is_not(None) if blocked
+                              else User.blocked_at.is_(None))
+    if admin is not None:
+        запрос = запрос.where(User.is_admin.is_(bool(admin)))
+    if deleted is not None:
+        запрос = запрос.where(User.deleted_at.is_not(None) if deleted
+                              else User.deleted_at.is_(None))
+    if shared_spend is not None:
+        тратили = [uid for uid, р in деньги.items()
+                   if р[spend.ОБЩИЙ]["calls"] or р[spend.ОБЩИЙ]["cost_micros"]]
+        запрос = запрос.where(User.id.in_(тратили) if shared_spend
+                              else User.id.not_in(тратили))
+    строки = list(s.scalars(запрос.limit(max(1, min(limit, 1000)))))
     return [карточка_человека(
                 u, settings, bytes_used=bytes_used(s, settings, u.id),
                 spent_units=расход.get(u.id, 0),

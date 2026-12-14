@@ -223,3 +223,26 @@ export function planRows(users: readonly AdminUser[], plans: readonly AdminPlan[
   }
   return строки
 }
+
+/** Стёртые администратором аккаунты прячутся, пока не выбран отбор «удалён». */
+export function hideErased(users: readonly AdminUser[], status: string): AdminUser[] {
+  return status === 'deleted' ? [...users] : users.filter((user) => !user.erased)
+}
+
+/** Отбор по праву: `admin`, `user` или пусто — все. */
+export function filterByRole(users: readonly AdminUser[], role: string): AdminUser[] {
+  if (!role) return [...users]
+  return users.filter((user) => (role === 'admin' ? user.is_admin : !user.is_admin))
+}
+
+/** Тратил ли человек общий ключ службы в этом месяце. */
+export function usedSharedKey(user: AdminUser): boolean {
+  const общий = user.llm_spend?.shared
+  return !!общий && (общий.calls > 0 || общий.cost_micros > 0)
+}
+
+/** Отбор по расходу общего ключа: `shared`, `none` или пусто — все. */
+export function filterBySpend(users: readonly AdminUser[], spend: string): AdminUser[] {
+  if (!spend) return [...users]
+  return users.filter((user) => (spend === 'shared' ? usedSharedKey(user) : !usedSharedKey(user)))
+}
