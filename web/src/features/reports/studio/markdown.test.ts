@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { imageMarkdown } from './blocks'
-import { parseCode, parseFormula, parseHeading, parseInline, parseList, parseTable, safeHref } from './markdown'
+import {
+  parseCode,
+  parseFormula,
+  parseHeading,
+  parseInline,
+  parseList,
+  parseTable,
+  safeHref,
+} from './markdown'
 
 describe('studio markdown', () => {
   it('разбирает выделения в строке', () => {

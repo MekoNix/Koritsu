@@ -18,7 +18,16 @@ import { isApiError } from '@/api'
 import { useDocumentCrumb } from '@/app/shell/breadcrumbs'
 import { useWidePage } from '@/app/shell/widePage'
 import { useT } from '@/i18n'
-import { Button, EmptyState, ErrorState, ForbiddenState, Icon, Segmented, SkeletonLines, useToast } from '@/ui'
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  ForbiddenState,
+  Icon,
+  Segmented,
+  SkeletonLines,
+  useToast,
+} from '@/ui'
 import { canEditWorkspace, useProject, useWorkspace } from '@/features/projects/data'
 import { runTitle } from '@/features/projects/format'
 
@@ -83,7 +92,11 @@ export function ReportStudioPage() {
 
   if (project.isError) {
     const запрет = isApiError(project.error) && project.error.status === 403
-    return запрет ? <ForbiddenState /> : <ErrorState error={project.error} onRetry={() => project.refetch()} />
+    return запрет ? (
+      <ForbiddenState />
+    ) : (
+      <ErrorState error={project.error} onRetry={() => project.refetch()} />
+    )
   }
 
   const теги = blocks.data?.tags ?? []

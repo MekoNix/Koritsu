@@ -63,7 +63,7 @@ export function parseList(text: string): ListItem[] {
     const m = ITEM.exec(line)
     if (m) {
       items.push({
-        depth: Math.floor(((m[1] as string).replace(/\t/g, '    ').length) / 2),
+        depth: Math.floor((m[1] as string).replace(/\t/g, '    ').length / 2),
         ordered: m[3] !== undefined,
         n: m[3] !== undefined ? Number(m[3]) : 0,
         text: m[4] as string,
@@ -85,7 +85,7 @@ function cells(line: string): string[] {
   return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
 }
 
-const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
+const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 
 /** Таблица Markdown: шапка, выравнивание и строки. Без строки-разделителя
  * шапкой считается первая строка — так её собирает и `hokoku`. */
@@ -116,7 +116,10 @@ export function parseCode(text: string): { lang: string; body: string } {
 
 /** Формула `$$ … $$`: LaTeX без долларов. */
 export function parseFormula(text: string): string {
-  return text.replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim()
+  return text
+    .replace(/^\s*\$\$/, '')
+    .replace(/\$\$\s*$/, '')
+    .trim()
 }
 
 /** Цитата: текст без `>`. */

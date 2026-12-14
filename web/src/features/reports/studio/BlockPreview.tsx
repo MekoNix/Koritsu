@@ -71,7 +71,13 @@ function InlineView({ nodes }: { nodes: Inline[] }): ReactNode {
         const href = safeHref(n.href)
         const inner = <InlineView nodes={n.children} />
         return href ? (
-          <a key={i} href={href} target="_blank" rel="noreferrer noopener" className="text-accent underline">
+          <a
+            key={i}
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-accent underline"
+          >
             {inner}
           </a>
         ) : (
@@ -106,7 +112,11 @@ function ListView({ items }: { items: ListItem[] }) {
       if (item.depth < depth) break
       if (item.depth > depth) {
         const [nested, next] = render(i, item.depth)
-        out.push(<li key={`n${i}`} className="list-none">{nested}</li>)
+        out.push(
+          <li key={`n${i}`} className="list-none">
+            {nested}
+          </li>,
+        )
         i = next
         continue
       }
@@ -153,7 +163,10 @@ export function BlockView({
         <div
           role="heading"
           aria-level={h.level}
-          className={cn('mt-s3 font-display text-ink-strong', HEADING_CLASS[h.level] ?? 'text-md font-semibold')}
+          className={cn(
+            'mt-s3 font-display text-ink-strong',
+            HEADING_CLASS[h.level] ?? 'text-md font-semibold',
+          )}
         >
           <Text text={h.text} />
         </div>
@@ -169,7 +182,11 @@ export function BlockView({
             <thead>
               <tr>
                 {tb.header.map((c, i) => (
-                  <th key={i} className="border border-line-strong px-2 py-1 font-semibold" style={{ textAlign: tb.align[i] ?? 'left' }}>
+                  <th
+                    key={i}
+                    className="border border-line-strong px-2 py-1 font-semibold"
+                    style={{ textAlign: tb.align[i] ?? 'left' }}
+                  >
                     <Text text={c} />
                   </th>
                 ))}
@@ -179,7 +196,11 @@ export function BlockView({
               {tb.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((c, i) => (
-                    <td key={i} className="border border-line-strong px-2 py-1" style={{ textAlign: tb.align[i] ?? 'left' }}>
+                    <td
+                      key={i}
+                      className="border border-line-strong px-2 py-1"
+                      style={{ textAlign: tb.align[i] ?? 'left' }}
+                    >
                       <Text text={c} />
                     </td>
                   ))}
@@ -267,7 +288,13 @@ function Editor({
         }}
       />
       <div className="flex items-center gap-s2">
-        <Button size="sm" variant="primary" loading={busy} disabled={!text.trim()} onClick={() => onSave(text)}>
+        <Button
+          size="sm"
+          variant="primary"
+          loading={busy}
+          disabled={!text.trim()}
+          onClick={() => onSave(text)}
+        >
           {t('studio.block.save')}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
@@ -337,14 +364,33 @@ function BlockRow({
               aria-label={t('studio.block.toolbar')}
               className="absolute -top-3 right-1 z-10 flex gap-0.5 rounded-md border border-line bg-surface p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
             >
-              <Button size="sm" variant="ghost" onClick={() => onRewrite(block)} title={t('studio.block.rewrite')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onRewrite(block)}
+                title={t('studio.block.rewrite')}
+              >
                 <Icon name="agent" size={14} />
                 <span className="hidden xl:inline">{t('studio.block.rewrite')}</span>
               </Button>
-              <Button size="sm" variant="ghost" iconOnly aria-label={t('studio.block.edit')} title={t('studio.block.edit')} onClick={() => setMode({ kind: 'edit' })}>
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                aria-label={t('studio.block.edit')}
+                title={t('studio.block.edit')}
+                onClick={() => setMode({ kind: 'edit' })}
+              >
                 <Icon name="edit" size={14} />
               </Button>
-              <Button size="sm" variant="ghost" iconOnly aria-label={t('studio.block.insert')} title={t('studio.block.insert')} onClick={() => setMode({ kind: 'insert' })}>
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                aria-label={t('studio.block.insert')}
+                title={t('studio.block.insert')}
+                onClick={() => setMode({ kind: 'insert' })}
+              >
                 <Icon name="plus" size={14} />
               </Button>
               <Button
@@ -390,7 +436,13 @@ function InsertBelow({
   const t = useT()
   return (
     <div className="my-s2 flex flex-col gap-s2">
-      <Editor initial="" busy={busy} placeholder={t('studio.block.insertPlaceholder')} onCancel={onCancel} onSave={onInsert} />
+      <Editor
+        initial=""
+        busy={busy}
+        placeholder={t('studio.block.insertPlaceholder')}
+        onCancel={onCancel}
+        onSave={onInsert}
+      />
       <div className="flex items-center gap-s2 text-xs text-muted">
         <span>{t('studio.block.orPicture')}</span>
         <InsertImageButton projectId={projectId} onInserted={onInsert} />

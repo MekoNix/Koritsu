@@ -15,14 +15,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { api, keys, unwrap } from '@/api'
 
 export type BlockKind =
-  | 'heading'
-  | 'paragraph'
-  | 'list'
-  | 'table'
-  | 'code'
-  | 'image'
-  | 'formula'
-  | 'other'
+  'heading' | 'paragraph' | 'list' | 'table' | 'code' | 'image' | 'formula' | 'other'
 
 export type BlockImage = { src: string; caption?: string; width?: number }
 

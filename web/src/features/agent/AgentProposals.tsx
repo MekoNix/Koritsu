@@ -67,9 +67,7 @@ function ProposalList({
   return (
     <section className="flex flex-col gap-s2" aria-label={t('agent.proposals.title')}>
       <div className="flex items-center gap-s2">
-        <span className="text-xs font-semibold text-ink-strong">
-          {t('agent.proposals.title')}
-        </span>
+        <span className="text-xs font-semibold text-ink-strong">{t('agent.proposals.title')}</span>
         {ждут > 0 && <Chip tone="accent">{t('agent.proposals.waiting', { n: ждут })}</Chip>}
       </div>
       {run.proposals.map((правка) => (
@@ -160,9 +158,7 @@ function ProposalCard({
           {proposal.key}
         </Link>
         {решение?.state === 'accepted' && <Chip tone="ok">{t('agent.proposals.accepted')}</Chip>}
-        {решение?.state === 'rejected' && (
-          <Chip tone="muted">{t('agent.proposals.rejected')}</Chip>
-        )}
+        {решение?.state === 'rejected' && <Chip tone="muted">{t('agent.proposals.rejected')}</Chip>}
         {решение?.state === 'undone' && <Chip tone="warn">{t('agent.proposals.undone')}</Chip>}
       </header>
 

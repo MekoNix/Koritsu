@@ -91,10 +91,7 @@ export function ReportChat(props: {
   }
 
   return (
-    <section
-      className="flex h-full min-h-0 flex-col bg-surface"
-      aria-label={t('studioChat.title')}
-    >
+    <section className="flex h-full min-h-0 flex-col bg-surface" aria-label={t('studioChat.title')}>
       <header className="flex items-center gap-s2 border-b border-line px-s3 py-s2">
         <Icon name="agent" size={16} />
         <span className="flex-1 text-sm font-semibold text-ink-strong">
@@ -115,9 +112,7 @@ export function ReportChat(props: {
 
       <div className="flex min-h-0 flex-1 flex-col gap-s3 overflow-y-auto p-s3">
         {chat.isLoading && <Spinner size={16} />}
-        {chat.isError && (
-          <ErrorState error={chat.error} onRetry={() => void chat.refetch()} />
-        )}
+        {chat.isError && <ErrorState error={chat.error} onRetry={() => void chat.refetch()} />}
         {!chat.isLoading && !chat.isError && messages.length === 0 && (
           <p className="text-sm text-muted">{t('studioChat.empty')}</p>
         )}
@@ -158,9 +153,7 @@ export function ReportChat(props: {
         <Textarea
           label={t('studioChat.label')}
           hint={ждёт ? t('studioChat.busy') : t('studioChat.hint')}
-          placeholder={
-            focus ? t('studioChat.placeholderFocus') : t('studioChat.placeholder')
-          }
+          placeholder={focus ? t('studioChat.placeholderFocus') : t('studioChat.placeholder')}
           maxLength={TASK_MAX}
           value={draft}
           disabled={занято}
@@ -202,10 +195,7 @@ function UserBubble({ message }: { message: ChatMessage }) {
   return (
     <div className="flex flex-col items-end gap-1">
       {message.focus?.text && (
-        <span
-          className="max-w-[85%] truncate text-xs text-muted"
-          title={message.focus.text}
-        >
+        <span className="max-w-[85%] truncate text-xs text-muted" title={message.focus.text}>
           {t('studioChat.aboutBlock', { tag: message.focus.tag })}
         </span>
       )}
@@ -267,11 +257,9 @@ function AgentTurn({
       {message.status === 'done' && message.result?.ok === false && (
         <p className="text-xs text-warn">{t('studioChat.partial')}</p>
       )}
-      {message.status === 'done' &&
-        !message.text &&
-        proposalsOf(message.result).length === 0 && (
-          <p className="text-xs text-muted">{t('studioChat.nothing')}</p>
-        )}
+      {message.status === 'done' && !message.text && proposalsOf(message.result).length === 0 && (
+        <p className="text-xs text-muted">{t('studioChat.nothing')}</p>
+      )}
       {message.job_id && (
         <TurnProposals
           message={message}

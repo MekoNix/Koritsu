@@ -3,7 +3,7 @@
  "info": {
   "title": "Koritsu API",
   "description": "Two entrances, one set of handlers: `/api` for the site (cookie session) and `/api/v1` for external clients (bearer token). Only `/api/v1` is versioned and documented.",
-  "version": "2.0.0b5.1"
+  "version": "2.0.0b6.0"
  },
  "paths": {
   "/api/auth/register": {
@@ -7134,7 +7134,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__StepsOut"
+         "$ref": "#/components/schemas/StepsOut"
         }
        }
       }
@@ -7204,7 +7204,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__StepsOut"
+         "$ref": "#/components/schemas/StepsOut"
         }
        }
       }
@@ -7377,7 +7377,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__ChatOut"
+         "$ref": "#/components/schemas/ChatOut"
         }
        }
       }
@@ -13461,7 +13461,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__StepsOut"
+         "$ref": "#/components/schemas/StepsOut"
         }
        }
       }
@@ -13532,7 +13532,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__StepsOut"
+         "$ref": "#/components/schemas/StepsOut"
         }
        }
       }
@@ -13708,7 +13708,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/api__modules__board__routes__ChatOut"
+         "$ref": "#/components/schemas/ChatOut"
         }
        }
       }
@@ -16894,6 +16894,474 @@
      }
     }
    }
+  },
+  "/api/projects/{project_id}/reports/{run_id}/blocks": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Markdown tags of a report split into blocks",
+    "description": "Every markdown tag of the report in document order, with its current value split into blocks (heading, paragraph, list, table, code, image, formula, other). A block id is stable while the block is unchanged. 400 invalid_id, 404 not_found, 409 in_trash.",
+    "operationId": "get_report_blocks",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Get Report Blocks"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/reports/{run_id}/blocks/{tag_key}": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Edit one block of a markdown tag",
+    "description": "replace / insert_after / delete / move one block of the tag value. Writes the whole value as a new version (source=manual) and answers with the new block list. A block that has changed since the client saw it answers 409 block_stale with the current blocks. Editor role. 400 bad_op, 400 not_markdown, 400 invalid_value, 403 forbidden, 404 not_found, 409 block_stale, 409 in_trash.",
+    "operationId": "edit_report_block",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     },
+     {
+      "name": "tag_key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Tag Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockOpIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Edit Report Block"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/reports/{run_id}/chat": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "The person's chat with the agent about this report",
+    "description": "Messages of the caller's own chat thread for this report, oldest first. Finished agent turns carry the agent's answer and its proposals. Viewer role.",
+    "operationId": "list_report_chat",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response List Report Chat"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Ask the agent something about this report",
+    "description": "Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. Editor role. 400 message_empty, 400 task_too_long, 402 limit_exhausted, 404 not_found, 409 chat_busy.",
+    "operationId": "send_report_chat_message",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MessageIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Send Report Chat Message"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Start the chat about this report over",
+    "description": "Deletes the caller's messages for this report. A running agent turn is not cancelled. Editor role.",
+    "operationId": "clear_report_chat",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/reports/{run_id}/chat/{message_id}": {
+   "patch": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Remember what the person decided about proposals",
+    "description": "Stores accept/reject decisions for the proposals of one agent message so they survive a reload. Editor role. 404 not_found.",
+    "operationId": "update_report_chat_message",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionsIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Update Report Chat Message"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/assets": {
+   "post": {
+    "tags": [
+     "assets"
+    ],
+    "summary": "Upload an image for the report",
+    "description": "Accepts an image (multipart field `file`): PNG, JPEG, WEBP, GIF, BMP or TIFF, checked by content; SVG is refused. WEBP, GIF, BMP and TIFF are converted to PNG. Answers with `src` (`asset:<id>`) to put into markdown as `![caption](asset:<id>){width=60}`. Editor role. 400 no_file, 403 forbidden, 404 not_found, 413 file_too_large, 413 image_too_large, 413 quota_exceeded, 415 unsupported_type.",
+    "operationId": "upload_asset",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Upload Asset"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "file"
+        ],
+        "properties": {
+         "file": {
+          "type": "string",
+          "format": "binary"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/assets/{asset_id}": {
+   "get": {
+    "tags": [
+     "assets"
+    ],
+    "summary": "An image of the report",
+    "description": "The bytes of a project image (PNG or JPEG) for display. Anything stored under this id that is not a raster image answers 404. Viewer role. 400 invalid_id, 404 not_found.",
+    "operationId": "get_asset",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Asset Id"
+      }
+     },
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -17474,6 +17942,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -17520,6 +17989,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -23002,6 +23472,331 @@
     ],
     "title": "UserDeleteIn",
     "description": "Тело `DELETE /api/admin/users/{id}`: почта человека как подтверждение."
+   },
+   "BlockOpIn": {
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       "replace",
+       "insert_after",
+       "delete",
+       "move"
+      ],
+      "title": "Op"
+     },
+     "block_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Block Id",
+      "description": "Block the edit is about. For insert_after: the block to insert after; empty inserts at the very beginning"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 200000,
+      "title": "Text",
+      "description": "Markdown of the new block(s) for replace and insert_after",
+      "default": ""
+     },
+     "after": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "After",
+      "description": "For move: the block to put it after; empty moves it to the top"
+     }
+    },
+    "type": "object",
+    "required": [
+     "op"
+    ],
+    "title": "BlockOpIn",
+    "description": "Одна правка блока. Какие поля нужны — решает `op`."
+   },
+   "ChatMessageOut": {
+    "properties": {
+     "role": {
+      "type": "string",
+      "title": "Role",
+      "description": "`you` for the person, `tutor` for the agent"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "The message; formulas as LaTeX between dollars"
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At",
+      "description": "When it was written"
+     },
+     "scene_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scene Version",
+      "description": "Scene version the person's message was sent with"
+     }
+    },
+    "type": "object",
+    "required": [
+     "role",
+     "text"
+    ],
+    "title": "ChatMessageOut",
+    "description": "Одно сообщение переписки с репетитором."
+   },
+   "ChatOut": {
+    "properties": {
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/ChatMessageOut"
+      },
+      "type": "array",
+      "title": "Messages"
+     }
+    },
+    "type": "object",
+    "title": "ChatOut",
+    "description": "Переписка с репетитором целиком, старые сообщения первыми."
+   },
+   "DecisionsIn": {
+    "properties": {
+     "decisions": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Decisions",
+      "description": "Tag key → {state, previous?, version?}; null removes the decision."
+     }
+    },
+    "type": "object",
+    "required": [
+     "decisions"
+    ],
+    "title": "DecisionsIn"
+   },
+   "FocusIn": {
+    "properties": {
+     "tag": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Tag",
+      "description": "Tag key the block lives in."
+     },
+     "block": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Block",
+      "description": "Block id.",
+      "default": ""
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 15000,
+      "title": "Text",
+      "description": "Markdown source of the block."
+     }
+    },
+    "type": "object",
+    "required": [
+     "tag",
+     "text"
+    ],
+    "title": "FocusIn"
+   },
+   "MessageIn": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "What the person asks the agent to do."
+     },
+     "endpoint": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Endpoint",
+      "description": "Provider preset the agent runs on."
+     },
+     "focus": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FocusIn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The block the person points at, if any."
+     },
+     "max_steps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 50.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Steps"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "endpoint"
+    ],
+    "title": "MessageIn"
+   },
+   "StepOut": {
+    "properties": {
+     "n": {
+      "type": "integer",
+      "title": "N",
+      "description": "Reading order, from 1"
+     },
+     "id": {
+      "type": "string",
+      "title": "Id",
+      "description": "Short id of the line; the tutor names this"
+     },
+     "latex": {
+      "type": "string",
+      "title": "Latex",
+      "description": "The line in LaTeX, without the dollar signs. Empty on a line nobody has read: such a line stays in the list and reaches the tutor as unavailable content.",
+      "default": ""
+     },
+     "source": {
+      "type": "string",
+      "title": "Source",
+      "description": "Where the LaTeX came from",
+      "default": ""
+     },
+     "confirmed": {
+      "type": "boolean",
+      "title": "Confirmed",
+      "description": "Whether this line has content to show: true when its LaTeX is not empty. There is no confirming step on the board - the person sees what was read under their own writing and corrects the strokes - so this answers whether there is anything here for the tutor to see, and nothing else.",
+      "default": false
+     },
+     "elements": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Elements",
+      "description": "Ids of the scene objects this line is drawn with"
+     },
+     "frame": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frame",
+      "description": "Id of the frame this line belongs to, null when it belongs to none. A frame is a caption over a group of lines, not a step of the solution."
+     },
+     "frame_name": {
+      "type": "string",
+      "title": "Frame Name",
+      "description": "What that frame is called",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "n",
+     "id"
+    ],
+    "title": "StepOut",
+    "description": "Одна строка решения так, как её читает интерфейс."
+   },
+   "StepsOut": {
+    "properties": {
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepOut"
+      },
+      "type": "array",
+      "title": "Steps"
+     },
+     "scene_version": {
+      "type": "integer",
+      "title": "Scene Version",
+      "description": "Version of the scene these lines were read off",
+      "default": 0
+     },
+     "latex_material": {
+      "type": "string",
+      "title": "Latex Material",
+      "description": "Id of the `<board>.latex.md` material of this solution, the one the model sees along with the rest of the context folder. Empty until the lines are first built.",
+      "default": ""
+     },
+     "unrecognized": {
+      "type": "integer",
+      "title": "Unrecognized",
+      "description": "How many lines nobody has read: lines with empty LaTeX. Such a line stays in the list and reaches the tutor as unavailable content: a verdict cannot be `correct` while the board carries writing nobody has read.",
+      "default": 0
+     },
+     "stale": {
+      "type": "boolean",
+      "title": "Stale",
+      "description": "True when the board has been drawn on since these lines were read. A check refuses on a stale board rather than checking yesterday's text.",
+      "default": false
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At",
+      "description": "When they were read"
+     }
+    },
+    "type": "object",
+    "title": "StepsOut",
+    "description": "Строки решения и то, не отстали ли они от доски."
    }
   }
  },

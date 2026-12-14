@@ -5004,6 +5004,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/reports/{run_id}/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Markdown tags of a report split into blocks
+         * @description Every markdown tag of the report in document order, with its current value split into blocks (heading, paragraph, list, table, code, image, formula, other). A block id is stable while the block is unchanged. 400 invalid_id, 404 not_found, 409 in_trash.
+         */
+        get: operations["get_report_blocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/reports/{run_id}/blocks/{tag_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit one block of a markdown tag
+         * @description replace / insert_after / delete / move one block of the tag value. Writes the whole value as a new version (source=manual) and answers with the new block list. A block that has changed since the client saw it answers 409 block_stale with the current blocks. Editor role. 400 bad_op, 400 not_markdown, 400 invalid_value, 403 forbidden, 404 not_found, 409 block_stale, 409 in_trash.
+         */
+        post: operations["edit_report_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/reports/{run_id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's chat with the agent about this report
+         * @description Messages of the caller's own chat thread for this report, oldest first. Finished agent turns carry the agent's answer and its proposals. Viewer role.
+         */
+        get: operations["list_report_chat"];
+        put?: never;
+        /**
+         * Ask the agent something about this report
+         * @description Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. Editor role. 400 message_empty, 400 task_too_long, 402 limit_exhausted, 404 not_found, 409 chat_busy.
+         */
+        post: operations["send_report_chat_message"];
+        /**
+         * Start the chat about this report over
+         * @description Deletes the caller's messages for this report. A running agent turn is not cancelled. Editor role.
+         */
+        delete: operations["clear_report_chat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/reports/{run_id}/chat/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Remember what the person decided about proposals
+         * @description Stores accept/reject decisions for the proposals of one agent message so they survive a reload. Editor role. 404 not_found.
+         */
+        patch: operations["update_report_chat_message"];
+        trace?: never;
+    };
+    "/api/projects/{project_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an image for the report
+         * @description Accepts an image (multipart field `file`): PNG, JPEG, WEBP, GIF, BMP or TIFF, checked by content; SVG is refused. WEBP, GIF, BMP and TIFF are converted to PNG. Answers with `src` (`asset:<id>`) to put into markdown as `![caption](asset:<id>){width=60}`. Editor role. 400 no_file, 403 forbidden, 404 not_found, 413 file_too_large, 413 image_too_large, 413 quota_exceeded, 415 unsupported_type.
+         */
+        post: operations["upload_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An image of the report
+         * @description The bytes of a project image (PNG or JPEG) for display. Anything stored under this id that is not a raster image answers 404. Viewer role. 400 invalid_id, 404 not_found.
+         */
+        get: operations["get_asset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8634,6 +8762,202 @@ export interface components {
              * @description The person's email, typed to confirm
              */
             confirm_email: string;
+        };
+        /**
+         * BlockOpIn
+         * @description Одна правка блока. Какие поля нужны — решает `op`.
+         */
+        BlockOpIn: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "replace" | "insert_after" | "delete" | "move";
+            /**
+             * Block Id
+             * @description Block the edit is about. For insert_after: the block to insert after; empty inserts at the very beginning
+             */
+            block_id?: string | null;
+            /**
+             * Text
+             * @description Markdown of the new block(s) for replace and insert_after
+             * @default
+             */
+            text: string;
+            /**
+             * After
+             * @description For move: the block to put it after; empty moves it to the top
+             */
+            after?: string | null;
+        };
+        /**
+         * ChatMessageOut
+         * @description Одно сообщение переписки с репетитором.
+         */
+        ChatMessageOut: {
+            /**
+             * Role
+             * @description `you` for the person, `tutor` for the agent
+             */
+            role: string;
+            /**
+             * Text
+             * @description The message; formulas as LaTeX between dollars
+             */
+            text: string;
+            /**
+             * At
+             * @description When it was written
+             */
+            at?: string | null;
+            /**
+             * Scene Version
+             * @description Scene version the person's message was sent with
+             */
+            scene_version?: number | null;
+        };
+        /**
+         * ChatOut
+         * @description Переписка с репетитором целиком, старые сообщения первыми.
+         */
+        ChatOut: {
+            /** Messages */
+            messages?: components["schemas"]["ChatMessageOut"][];
+        };
+        /** DecisionsIn */
+        DecisionsIn: {
+            /**
+             * Decisions
+             * @description Tag key → {state, previous?, version?}; null removes the decision.
+             */
+            decisions: {
+                [key: string]: {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        /** FocusIn */
+        FocusIn: {
+            /**
+             * Tag
+             * @description Tag key the block lives in.
+             */
+            tag: string;
+            /**
+             * Block
+             * @description Block id.
+             * @default
+             */
+            block: string;
+            /**
+             * Text
+             * @description Markdown source of the block.
+             */
+            text: string;
+        };
+        /** MessageIn */
+        MessageIn: {
+            /**
+             * Text
+             * @description What the person asks the agent to do.
+             */
+            text: string;
+            /**
+             * Endpoint
+             * @description Provider preset the agent runs on.
+             */
+            endpoint: string;
+            /** @description The block the person points at, if any. */
+            focus?: components["schemas"]["FocusIn"] | null;
+            /** Max Steps */
+            max_steps?: number | null;
+        };
+        /**
+         * StepOut
+         * @description Одна строка решения так, как её читает интерфейс.
+         */
+        StepOut: {
+            /**
+             * N
+             * @description Reading order, from 1
+             */
+            n: number;
+            /**
+             * Id
+             * @description Short id of the line; the tutor names this
+             */
+            id: string;
+            /**
+             * Latex
+             * @description The line in LaTeX, without the dollar signs. Empty on a line nobody has read: such a line stays in the list and reaches the tutor as unavailable content.
+             * @default
+             */
+            latex: string;
+            /**
+             * Source
+             * @description Where the LaTeX came from
+             * @default
+             */
+            source: string;
+            /**
+             * Confirmed
+             * @description Whether this line has content to show: true when its LaTeX is not empty. There is no confirming step on the board - the person sees what was read under their own writing and corrects the strokes - so this answers whether there is anything here for the tutor to see, and nothing else.
+             * @default false
+             */
+            confirmed: boolean;
+            /**
+             * Elements
+             * @description Ids of the scene objects this line is drawn with
+             */
+            elements?: string[];
+            /**
+             * Frame
+             * @description Id of the frame this line belongs to, null when it belongs to none. A frame is a caption over a group of lines, not a step of the solution.
+             */
+            frame?: string | null;
+            /**
+             * Frame Name
+             * @description What that frame is called
+             * @default
+             */
+            frame_name: string;
+        };
+        /**
+         * StepsOut
+         * @description Строки решения и то, не отстали ли они от доски.
+         */
+        StepsOut: {
+            /** Steps */
+            steps?: components["schemas"]["StepOut"][];
+            /**
+             * Scene Version
+             * @description Version of the scene these lines were read off
+             * @default 0
+             */
+            scene_version: number;
+            /**
+             * Latex Material
+             * @description Id of the `<board>.latex.md` material of this solution, the one the model sees along with the rest of the context folder. Empty until the lines are first built.
+             * @default
+             */
+            latex_material: string;
+            /**
+             * Unrecognized
+             * @description How many lines nobody has read: lines with empty LaTeX. Such a line stays in the list and reaches the tutor as unavailable content: a verdict cannot be `correct` while the board carries writing nobody has read.
+             * @default 0
+             */
+            unrecognized: number;
+            /**
+             * Stale
+             * @description True when the board has been drawn on since these lines were read. A check refuses on a stale board rather than checking yesterday's text.
+             * @default false
+             */
+            stale: boolean;
+            /**
+             * At
+             * @description When they were read
+             */
+            at?: string | null;
         };
     };
     responses: never;
@@ -13375,7 +13699,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__StepsOut"];
+                    "application/json": components["schemas"]["StepsOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -13413,7 +13737,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__StepsOut"];
+                    "application/json": components["schemas"]["StepsOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -13519,7 +13843,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__ChatOut"];
+                    "application/json": components["schemas"]["ChatOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -17266,7 +17590,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__StepsOut"];
+                    "application/json": components["schemas"]["StepsOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -17304,7 +17628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__StepsOut"];
+                    "application/json": components["schemas"]["StepsOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -17410,7 +17734,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["api__modules__board__routes__ChatOut"];
+                    "application/json": components["schemas"]["ChatOut"];
                 };
             };
             /** @description Any refusal: one shape, machine-readable code */
@@ -19345,6 +19669,290 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    get_report_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    edit_report_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+                tag_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockOpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_report_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    send_report_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    clear_report_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    update_report_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    upload_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    get_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
         };
