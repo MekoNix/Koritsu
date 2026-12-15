@@ -169,7 +169,7 @@ INTERNAL_MESSAGE = "Internal server error"
 КОДЫ_ОТКАЗОВ: tuple[str, ...] = (
     "account_blocked", "agent_refused", "already_finished",
     "already_member", "asm_chat_failed", "asm_failed", "asm_unavailable",
-    "bad_outputs", "bad_template", "board_failed",
+    "bad_outputs", "bad_template", "board_failed", "chat_busy",
     "build_failed", "cards_generate_failed", "cards_invalid", "csrf_failed",
     "diagram_failed",
     "draft_busy", "email_not_confirmed",
@@ -179,6 +179,7 @@ INTERNAL_MESSAGE = "Internal server error"
     "invalid_credentials", "invalid_id", "invalid_key", "invalid_name",
     "invalid_nickname", "invalid_source", "invalid_token", "invalid_value",
     "kadai_failed", "key_required", "last_owner", "limit_exhausted",
+    "message_empty",
     "method_not_allowed", "model_auth", "model_exists", "model_not_allowed",
     "model_not_found",
     "model_rate_limit", "model_unreachable",

@@ -92,7 +92,10 @@ export function ReportChat(props: {
   const поле = useRef<HTMLTextAreaElement>(null)
   const прилип = useRef(true)
   const подсказка_id = useId()
-  const выбор = useChatModelChoice(endpoint ? providers.data?.source?.[endpoint] : undefined)
+  const выбор = useChatModelChoice(
+    endpoint ? providers.data?.source?.[endpoint] : undefined,
+    endpoint,
+  )
 
   useEffect(() => {
     if (endpoint === null && умолчание) setEndpoint(умолчание)

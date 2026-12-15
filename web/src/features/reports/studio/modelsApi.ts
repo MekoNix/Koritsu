@@ -48,9 +48,10 @@ const loose = api as unknown as { GET: (path: string) => Promise<FetchResult> }
 export const chatModelsKey = [...keys.keyProviders, 'chatModels'] as const
 
 /** Ответ службы; `null` — служба старее маршрута (404): выбора нет. */
-export async function fetchChatModels(): Promise<ChatModelsBody | null> {
+export async function fetchChatModels(provider?: string | null): Promise<ChatModelsBody | null> {
+  const query = provider ? `?provider=${encodeURIComponent(provider)}` : ''
   try {
-    return normalize(await unwrap<unknown>(loose.GET('/api/models/chat')))
+    return normalize(await unwrap<unknown>(loose.GET(`/api/models/chat${query}`)))
   } catch (беда) {
     if (isApiError(беда) && (беда.status === 404 || беда.status === 405)) return null
     throw беда
@@ -82,10 +83,10 @@ export function normalize(raw: unknown): ChatModelsBody | null {
   }
 }
 
-export function useChatModels() {
+export function useChatModels(provider?: string | null) {
   return useQuery({
-    queryKey: chatModelsKey,
-    queryFn: fetchChatModels,
+    queryKey: [...chatModelsKey, provider ?? null],
+    queryFn: () => fetchChatModels(provider),
     staleTime: 5 * 60_000,
     retry: false,
   })
@@ -169,10 +170,13 @@ export type ChatModelChoice = {
  * `endpointSource` — чьим ключом пойдёт выбранный поставщик (`ProvidersBody.source`):
  * если своим, список общего ключа к нему не относится, и выбора нет.
  */
-export function useChatModelChoice(endpointSource?: KeySource | null): ChatModelChoice {
+export function useChatModelChoice(
+  endpointSource?: KeySource | null,
+  provider?: string | null,
+): ChatModelChoice {
   const me = useMe()
   const userId = me.data?.id ?? null
-  const models = useChatModels()
+  const models = useChatModels(provider)
   // Выбор этой вкладки; память браузера читается заново, когда сменился человек.
   const [picked, setPicked] = useState<{ user: string | null; model: string } | null>(null)
   const remembered = picked && picked.user === userId ? picked.model : readRememberedModel(userId)

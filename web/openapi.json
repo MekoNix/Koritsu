@@ -3,7 +3,7 @@
  "info": {
   "title": "Koritsu API",
   "description": "Two entrances, one set of handlers: `/api` for the site (cookie session) and `/api/v1` for external clients (bearer token). Only `/api/v1` is versioned and documented.",
-  "version": "2.0.0b6.1"
+  "version": "2.0.0b7.0"
  },
  "paths": {
   "/api/auth/register": {
@@ -24560,6 +24560,7 @@
   "cancelled_before",
   "cards_generate_failed",
   "cards_invalid",
+  "chat_busy",
   "csrf_failed",
   "diagram_failed",
   "draft_busy",
@@ -24590,6 +24591,7 @@
   "key_required",
   "last_owner",
   "limit_exhausted",
+  "message_empty",
   "method_not_allowed",
   "model_auth",
   "model_exists",

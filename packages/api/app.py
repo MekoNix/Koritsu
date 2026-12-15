@@ -47,7 +47,7 @@ from .admin import service as admin_service          # журнал безопа
 from .db import Db, migrate
 from .settings import Settings, предупредить_о_подмене
 
-ВЕРСИЯ = "2.0.0b6.1"
+ВЕРСИЯ = "2.0.0b7.0"
 
 TITLE = "Koritsu API"
 
