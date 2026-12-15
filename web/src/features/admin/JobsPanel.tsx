@@ -39,16 +39,15 @@ import {
   formatCost,
   formatDuration,
   isLive,
+  jobModel,
   jobUserLabel,
+  keySourceLabel,
   kindLabel,
   statusLabel,
   statusTone,
 } from './jobs'
+import { FRAME, NUM, ROW_LINK, TABLE, TD, TH } from './tableStyles'
 import type { AdminJobRow, AdminJobStatus } from './types'
-
-const TH =
-  'whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
-const TD = 'border-b border-line px-3 py-2 align-top'
 
 const PERIODS = [0, 24, 168, 720] as const
 const PAGE = 100
@@ -86,7 +85,7 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
 
   const data = jobs.data
   const live = data?.jobs.some((j) => isLive(j.status)) ?? false
-  const cols = userId ? 6 : 7
+  const cols = userId ? 7 : 8
 
   return (
     <Card
@@ -174,12 +173,13 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
           />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-md border border-line">
-              <table className="w-full border-separate border-spacing-0 text-sm">
+            <div className={FRAME}>
+              <table className={TABLE}>
                 <thead>
                   <tr>
                     <th className={TH}>{t('adminJobs.col.status')}</th>
                     <th className={TH}>{t('adminJobs.col.kind')}</th>
+                    <th className={TH}>{t('adminJobs.col.model')}</th>
                     {!userId && <th className={TH}>{t('adminJobs.col.user')}</th>}
                     <th className={TH}>{t('adminJobs.col.where')}</th>
                     <th className={TH}>{t('adminJobs.col.started')}</th>
@@ -191,7 +191,7 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
                   {data.jobs.map((j) => (
                     <Fragment key={j.id}>
                       <tr
-                        className="cursor-pointer hover:bg-surface-2"
+                        className={ROW_LINK}
                         onClick={() => setOpen(j.id)}
                         tabIndex={0}
                         aria-label={t('adminJobs.detail.open')}
@@ -212,6 +212,9 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
                               <Progress value={(j.progress.step ?? 0) / j.progress.total} />
                             </div>
                           ) : null}
+                        </td>
+                        <td className={TD}>
+                          <ModelCell job={j} />
                         </td>
                         {!userId && (
                           <td className={TD}>
@@ -245,10 +248,10 @@ export function JobsPanel({ userId, title }: { userId?: string; title?: ReactNod
                             </div>
                           )}
                         </td>
-                        <td className={`${TD} whitespace-nowrap text-right font-mono text-xs`}>
+                        <td className={cn(TD, NUM, 'text-xs')}>
                           {j.started_at ? formatDuration(j.duration_s) : '—'}
                         </td>
-                        <td className={`${TD} whitespace-nowrap text-right font-mono text-xs`}>
+                        <td className={cn(TD, NUM, 'text-xs')}>
                           {j.usage ? formatCost(j.usage.cost_usd) : '—'}
                           {j.spent_units > 0 && (
                             <div className="text-muted">
@@ -358,6 +361,22 @@ function StatusChip({ job }: { job: Pick<AdminJobRow, 'status' | 'cancel_request
   )
 }
 
+/** Модель задания в строке списка: имя моноширинно, чей ключ — серым ниже. */
+function ModelCell({ job }: { job: AdminJobRow }) {
+  const model = jobModel(job)
+  if (!model) return <span className="text-muted">—</span>
+  return (
+    <div className="max-w-[200px]">
+      <div className="truncate font-mono text-xs text-ink" title={model}>
+        {model}
+      </div>
+      {job.usage?.key_source && (
+        <div className="text-xs text-muted">{keySourceLabel(job.usage.key_source)}</div>
+      )}
+    </div>
+  )
+}
+
 function Json({ value }: { value: unknown }) {
   return (
     <pre className="max-h-64 overflow-auto rounded-md border border-line bg-surface-2 p-2 font-mono text-xs text-ink">
@@ -449,6 +468,13 @@ function JobDrawer({ jobId, onClose }: { jobId: string | null; onClose: () => vo
                   <Row label={t('adminJobs.detail.duration')}>
                     {j.started_at ? formatDuration(j.duration_s) : '—'}
                   </Row>
+                  <Row label={t('adminJobs.detail.model')}>
+                    {jobModel(j) ? (
+                      <span className="font-mono text-xs">{jobModel(j)}</span>
+                    ) : (
+                      <span className="text-muted">{t('adminJobs.noModel')}</span>
+                    )}
+                  </Row>
                   <Row label={t('adminJobs.detail.units')}>{formatUnits(j.spent_units)}</Row>
                   {j.worker_id && (
                     <Row label={t('adminJobs.detail.worker')}>
@@ -470,15 +496,18 @@ function JobDrawer({ jobId, onClose }: { jobId: string | null; onClose: () => vo
                     <h3 className="mb-1 text-sm font-semibold text-ink-strong">
                       {t('adminJobs.detail.usage')}
                     </h3>
-                    <Row label={t('adminJobs.detail.model')}>
-                      {j.usage.provider} · {j.usage.model} · {j.usage.key_source}
+                    <Row label={t('adminJobs.detail.provider')}>
+                      {j.usage.provider} · {keySourceLabel(j.usage.key_source)}
                     </Row>
                     <Row label={t('adminJobs.detail.calls')}>{j.usage.calls}</Row>
                     <Row label={t('adminJobs.detail.tokens')}>
-                      {j.usage.input_tokens.toLocaleString('ru-RU')} /{' '}
-                      {j.usage.output_tokens.toLocaleString('ru-RU')}
+                      <span className="font-mono tabular-nums">
+                        {formatUnits(j.usage.input_tokens)} / {formatUnits(j.usage.output_tokens)}
+                      </span>
                     </Row>
-                    <Row label={t('adminJobs.detail.cost')}>{formatCost(j.usage.cost_usd)}</Row>
+                    <Row label={t('adminJobs.detail.cost')}>
+                      <span className="font-mono tabular-nums">{formatCost(j.usage.cost_usd)}</span>
+                    </Row>
                     {j.usage.budget_stopped && (
                       <Chip tone="warn">{t('adminJobs.detail.budgetStopped')}</Chip>
                     )}

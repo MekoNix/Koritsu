@@ -26,6 +26,7 @@ import { ADMIN_APP, ADMIN_HOME } from '@/lib/adminApp'
 import { админкаНаЭтомИмени } from '@/lib/adminHost'
 
 import { AdminPage } from './AdminPage'
+import { ModelsTab } from './ModelsTab'
 import { OverviewTab } from './OverviewTab'
 import { PlansTab } from './PlansTab'
 import { QueueTab } from './QueueTab'
@@ -67,6 +68,7 @@ export const adminRoutes: RouteObject[] = [
       { path: 'users/:userId', element: <UserPage /> },
       { path: 'plans', element: <PlansTab /> },
       { path: 'shared-keys', element: <SharedKeysTab /> },
+      { path: 'models', element: <ModelsTab /> },
       { path: 'queue', element: <QueueTab /> },
       { path: 'security', element: <SecurityTab /> },
       { path: '*', element: <Navigate to={`${ADMIN_HOME.replace(/\/$/, '')}/overview`} replace /> },

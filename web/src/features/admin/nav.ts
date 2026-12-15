@@ -11,6 +11,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { to: 'users', key: 'users', icon: 'users' },
   { to: 'plans', key: 'plans', icon: 'wallet' },
   { to: 'shared-keys', key: 'sharedKeys', icon: 'key' },
+  { to: 'models', key: 'models', icon: 'agent' },
   { to: 'queue', key: 'queue', icon: 'queue' },
   { to: 'security', key: 'security', icon: 'shield' },
 ]

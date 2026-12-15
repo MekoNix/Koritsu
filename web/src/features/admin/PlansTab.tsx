@@ -27,10 +27,7 @@ import { formatBytes, formatUnits } from '@/features/settings/format'
 import { useAdminPlans, useAdminUsers } from './api'
 import { CsvButton } from './parts'
 import { planRows } from './table'
-
-const TH =
-  'whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
-const TD = 'border-b border-line px-3 py-2'
+import { FRAME, NUM, TABLE, TD, TH } from './tableStyles'
 
 /** Прочерк вместо числа: у плана вне справочника чисел нет и выдумать их
  *  неоткуда — ноль читался бы как «потолок ноль». */
@@ -98,8 +95,8 @@ export function PlansTab() {
           text={t('admin.plans.emptyHint')}
         />
       ) : (
-        <div className="overflow-x-auto rounded-md border border-line">
-          <table className="w-full border-separate border-spacing-0 text-sm">
+        <div className={FRAME}>
+          <table className={TABLE}>
             <thead>
               <tr>
                 <th className={TH}>{t('admin.plans.col.plan')}</th>
@@ -122,13 +119,13 @@ export function PlansTab() {
                         {строка.unknown && <Chip tone="warn">{t('admin.plans.unknown')}</Chip>}
                       </span>
                     </td>
-                    <td className={`${TD} whitespace-nowrap text-right font-mono text-ink`}>
+                    <td className={`${TD} ${NUM} text-ink`}>
                       {строка.monthly_units === null ? НЕТ : formatUnits(строка.monthly_units)}
                     </td>
-                    <td className={`${TD} whitespace-nowrap text-right font-mono text-ink`}>
+                    <td className={`${TD} ${NUM} text-ink`}>
                       {строка.quota_bytes === null ? НЕТ : formatBytes(строка.quota_bytes)}
                     </td>
-                    <td className={`${TD} text-right font-mono text-ink-strong`}>{строка.count}</td>
+                    <td className={`${TD} ${NUM} text-ink-strong`}>{строка.count}</td>
                     <td className={TD}>
                       {/* Полоска доли — тот же приём, что у места на томе: число
                           читается точнее, а полоска видна быстрее. */}
@@ -147,10 +144,8 @@ export function PlansTab() {
                         </span>
                       </span>
                     </td>
-                    <td className={`${TD} text-right font-mono text-muted`}>{строка.admins}</td>
-                    <td className={`${TD} text-right font-mono text-ink-strong`}>
-                      {formatUnits(строка.spent)}
-                    </td>
+                    <td className={`${TD} ${NUM} text-muted`}>{строка.admins}</td>
+                    <td className={`${TD} ${NUM} text-ink-strong`}>{formatUnits(строка.spent)}</td>
                   </tr>
                 )
               })}

@@ -27,6 +27,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { useT } from '@/i18n'
 import { ADMIN_HOME } from '@/lib/adminApp'
+import { cn } from '@/lib/cn'
 import {
   Avatar,
   Button,
@@ -59,8 +60,10 @@ import {
   type SortState,
 } from './table'
 import type { AdminUser } from './types'
+import { FRAME, NUM, ROW_LINK, TABLE, TD as TD_TOP } from './tableStyles'
 
-const TD = 'border-b border-line px-3 py-2 align-middle'
+/** Строка людей — с аватаром, поэтому всё по середине, а не по верху. */
+const TD = cn(TD_TOP, 'align-middle')
 
 /** Столбцы, по которым сортируют. Ключ = имя ключа перевода. */
 type Col = 'user' | 'nick' | 'plan' | 'spent' | 'llm' | 'storage' | 'status' | 'created'
@@ -264,8 +267,8 @@ export function UsersTab() {
       {found.length === 0 ? (
         <EmptyState icon="users" title={t('admin.users.empty')} text={t('admin.users.emptyHint')} />
       ) : (
-        <div className="overflow-x-auto rounded-md border border-line bg-surface">
-          <table className="w-full border-separate border-spacing-0 text-sm">
+        <div className={FRAME}>
+          <table className={TABLE}>
             <thead>
               <tr>
                 <SortHeader col="user" state={sort} onSort={сортировать}>
@@ -310,7 +313,7 @@ export function UsersTab() {
                         открыть(user)
                       }
                     }}
-                    className="cursor-pointer hover:bg-surface-2 focus-visible:bg-surface-2"
+                    className={ROW_LINK}
                   >
                     <td className={TD}>
                       <span className="flex items-center gap-s2">
@@ -332,7 +335,7 @@ export function UsersTab() {
                         {user.is_admin && <Chip tone="info">{t('admin.users.role.admin')}</Chip>}
                       </span>
                     </td>
-                    <td className={`${TD} text-right font-mono text-ink-strong`}>
+                    <td className={`${TD} ${NUM} text-ink-strong`}>
                       {formatUnits(user.spent_units)}
                     </td>
                     <td className={`${TD} whitespace-nowrap text-right`}>
