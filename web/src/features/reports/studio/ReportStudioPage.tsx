@@ -340,7 +340,7 @@ export function ReportStudioPage() {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-s3 lg:[grid-template-columns:minmax(320px,2fr)_3fr]">
         <section
           aria-label={t('studio.chat')}
-          className="flex min-h-[420px] flex-col overflow-hidden rounded-md border border-line bg-surface lg:h-[calc(100vh-var(--topbar-h)-140px)] lg:sticky lg:top-s3"
+          className="flex h-[min(78dvh,680px)] min-h-[420px] flex-col overflow-hidden rounded-md border border-line bg-surface lg:sticky lg:top-s3 lg:h-[calc(100vh-var(--topbar-h)-140px)]"
         >
           <ReportChat
             projectId={projectId}
