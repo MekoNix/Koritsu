@@ -33,7 +33,8 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, text
+from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Index, Integer,
+                        String, UniqueConstraint, text)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Row
@@ -189,5 +190,67 @@ class SharedKey(Row):
         }
 
 
-__all__ = ["ModelKey", "SharedKey", "PROVIDER_MAX", "CIPHERTEXT_MAX",
-           "MODEL_MAX"]
+# Подпись модели в админке и в выборе чата: «Быстрая», «Pro — для длинных».
+LABEL_MAX = 128
+
+
+class SharedModel(Row):
+    """Модель, которую владелец разрешил людям на общем ключе поставщика.
+
+    Строка — «на общем ключе `provider` можно работать моделью `model`, вот её
+    цена». Список таких строк по поставщику — это выбор, который человек видит
+    в чате студии (`GET /api/models/chat`); строка с `is_default` — то, чем идёт
+    всякий прогон, где выбора не было (сборка отчёта, карточки, доска, чат без
+    выбора).
+
+    **Строк нет — всё как до появления таблицы.** Нет ни одной включённой
+    строки поставщика — модель общего ключа берётся из `SharedKey.model`
+    (пусто — умолчание пресета), и выбор из одной этой модели и состоит
+    (`keys.service.shared_choice`). Так служба, обновлённая без настройки,
+    работает ровно как работала.
+
+    **Цена — по полю, и пусто законно.** `None` — «как знает пресет или
+    `KORITSU_LLM_PRICE_<ПРЕСЕТ>`»; заданное число сильнее обоих. Владелец
+    чинит здесь учёт модели, цен которой пресет не знает, не трогая `.env`.
+
+    **Умолчание по поставщику одно** — держит это код (`set_shared_model`
+    снимает флаг с остальных), а не индекс: частичный уникальный индекс по
+    булеву полю SQLite понимает, но правка «поставить умолчание другой» тогда
+    требовала бы двух шагов в строгом порядке, а выигрыша нет — пишет сюда
+    один владелец.
+
+    Ключа здесь нет и быть не может: ключ — на `SharedKey`, модель — здесь.
+    Наружу, кроме админки, уезжают только `model`, `label` и `is_default`.
+    """
+
+    __tablename__ = "shared_models"
+
+    provider: Mapped[str] = mapped_column(String(PROVIDER_MAX))
+    model: Mapped[str] = mapped_column(String(MODEL_MAX))
+    label: Mapped[str] = mapped_column(String(LABEL_MAX), default="",
+                                       server_default="")
+    # USD за миллион токенов; `None` — цена пресета (или `.env`).
+    input_per_mtok: Mapped[float | None] = mapped_column(Float, default=None)
+    cache_read_per_mtok: Mapped[float | None] = mapped_column(Float,
+                                                              default=None)
+    output_per_mtok: Mapped[float | None] = mapped_column(Float, default=None)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Порядок в списке выбора: меньше — выше.
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    __table_args__ = (
+        UniqueConstraint("provider", "model",
+                         name="uq_shared_models_provider_model"),
+    )
+
+    def prices(self) -> dict | None:
+        """Цены строки как записаны: три поля или `None`, если не задано ни одно."""
+        поля = {"input_per_mtok": self.input_per_mtok,
+                "cache_read_per_mtok": self.cache_read_per_mtok,
+                "output_per_mtok": self.output_per_mtok}
+        return поля if any(v is not None for v in поля.values()) else None
+
+
+__all__ = ["ModelKey", "SharedKey", "SharedModel", "PROVIDER_MAX",
+           "CIPHERTEXT_MAX", "MODEL_MAX", "LABEL_MAX"]

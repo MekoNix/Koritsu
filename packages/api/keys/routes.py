@@ -9,6 +9,11 @@ routes — ключи моделей в настройках аккаунта: `
     PUT    /api/keys/ink                  200  пара ключей распознавания разом
     DELETE /api/keys/ink                  204  отозвать пару разом
     DELETE /api/keys/{key_id}             204  отозвать ключ модели
+    GET    /api/models/chat               200  какой моделью ответит чат студии
+
+`GET /api/models/chat` — выбор модели в чате студии: чей ключ (`own`, `shared`,
+`none`) и, на общем, какие модели разрешил владелец. Ни ключа, ни цены здесь
+нет: цены видит только админка.
 
 Проекта в пути нет намеренно: ключ принадлежит человеку, а не работе. Он и есть
 тот случай из докстроки пакета, ради которого службе разрешено импортировать
@@ -29,7 +34,7 @@ routes — ключи моделей в настройках аккаунта: `
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from ..db import SessionDep
@@ -262,4 +267,57 @@ def отозвать(key_id: str, s: SessionDep, user: CurrentUser) -> Response:
     return Response(status_code=204)
 
 
-__all__ = ["router", "ModelKeyIn", "InkKeysIn", "ModelIn"]
+# ── выбор модели в чате студии ───────────────────────────────────────────────
+
+models_router = APIRouter(prefix="/models", tags=["keys"])
+
+
+def _поставщик_чата(request: Request, s, user, provider: str | None) -> str:
+    """Чей пресет спрашивают: названный, иначе умолчание человека, иначе
+    первый, по которому есть чем платить."""
+    годные = service.model_providers()
+    if provider:
+        return service.check_shared_provider(provider, where="query.provider")
+    своё = (getattr(user, "default_endpoint", None) or "").strip().lower()
+    if своё in годные:
+        return своё
+    settings = request.app.state.settings
+    for имя in годные:
+        if service.source_of(settings, s, user.id, имя) != service.НИЧЕЙ:
+            return имя
+    return годные[0] if годные else ""
+
+
+@models_router.get(
+    "/chat", operation_id="list_chat_models",
+    summary="Models you can pick in the report studio chat",
+    description=(
+        "`source` says whose key pays for `provider`: `own`, `shared` (the "
+        "service's key) or `none`. On the shared key `items` are the models "
+        "the administrator allowed and `default` is the one used when none "
+        "is picked; on your own key `items` is empty and `own_model` is the "
+        "model chosen in settings. Neither keys nor prices are returned. "
+        "`provider` defaults to your default provider. "
+        "400 unknown_provider."))
+def модели_чата(request: Request, s: SessionDep, user: CurrentUser,
+                provider: str | None = Query(
+                    None, max_length=64,
+                    description="Provider preset; default is yours")) -> dict:
+    """Выбор модели для чата студии. Наружу — имена и подписи, не цены."""
+    from . import shared_models as выбор                    # noqa: PLC0415
+
+    имя = _поставщик_чата(request, s, user, provider)
+    источник = (service.source_of(request.app.state.settings, s, user.id, имя)
+                if имя else service.НИЧЕЙ)
+    ответ = {"provider": имя or None, "source": источник, "items": [],
+             "default": None, "own_model": None}
+    if источник == service.СВОЙ:
+        своя = service.model_of(s, user.id, имя) or выбор.модель_пресета(имя)
+        ответ.update(own_model=своя or None, default=своя or None)
+    elif источник == service.ОБЩИЙ:
+        список, умолчание = выбор.разрешённые(s, имя)
+        ответ.update(items=список, default=умолчание or None)
+    return ответ
+
+
+__all__ = ["router", "models_router", "ModelKeyIn", "InkKeysIn", "ModelIn"]

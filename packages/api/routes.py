@@ -146,9 +146,11 @@ def collect() -> list[APIRouter]:
     site.include_router(report_chat)
 
     from .keys.routes import router as keys                 # Ключи моделей
+    from .keys.routes import models_router as chat_models   # Выбор модели чата
     from .materials.routes import router as project_files   # Материалы проекта
 
     site.include_router(keys)
+    site.include_router(chat_models)
     site.include_router(project_files)
 
     from .assets.routes import router as project_assets     # Картинки отчёта

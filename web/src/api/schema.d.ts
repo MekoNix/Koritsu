@@ -5059,7 +5059,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the agent something about this report
-         * @description Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. Editor role. 400 message_empty, 400 task_too_long, 402 limit_exhausted, 404 not_found, 409 chat_busy.
+         * @description Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. `model` picks one of the models allowed on the shared key (GET /api/models/chat). Editor role. 400 message_empty, 400 task_too_long, 400 model_not_allowed, 402 limit_exhausted, 404 not_found, 409 chat_busy.
          */
         post: operations["send_report_chat_message"];
         /**
@@ -5186,6 +5186,74 @@ export interface paths {
          * @description A waiting job is cancelled at once, a running one is asked to stop between steps. Written to the security log. 409 already_finished, 404 not_found, 403 forbidden.
          */
         post: operations["admin_cancel_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models allowed on the shared keys
+         * @description The models people may pick in the report studio chat on the service's shared key, with label, prices (null means the preset price; `effective_prices` is what a run is charged), enabled flag and default. `known` lists the models the presets know, with their prices, as suggestions. No rows for a provider means the shared key's own model only. 403 forbidden.
+         */
+        get: operations["admin_list_shared_models"];
+        put?: never;
+        /**
+         * Allow a model on the shared key
+         * @description Adds a model to the list people pick from. `is_default` true clears the default of the other models of that provider. Written to the security log. 400 unknown_provider, 409 model_exists, 403 forbidden.
+         */
+        post: operations["admin_add_shared_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/shared-models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a model from the shared key list
+         * @description Removes the model from the list. Jobs already queued with it are refused at start with model_not_allowed. Written to the security log. 404 not_found, 403 forbidden.
+         */
+        delete: operations["admin_delete_shared_model"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a model on the shared key
+         * @description Changes only the fields sent. A price sent as null goes back to the preset price. `is_default` true clears the default of the other models of that provider. Written to the security log. 400 unknown_provider, 409 model_exists, 404 not_found, 403 forbidden.
+         */
+        patch: operations["admin_patch_shared_model"];
+        trace?: never;
+    };
+    "/api/models/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models you can pick in the report studio chat
+         * @description `source` says whose key pays for `provider`: `own`, `shared` (the service's key) or `none`. On the shared key `items` are the models the administrator allowed and `default` is the one used when none is picked; on your own key `items` is empty and `own_model` is the model chosen in settings. Neither keys nor prices are returned. `provider` defaults to your default provider. 400 unknown_provider.
+         */
+        get: operations["list_chat_models"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8941,6 +9009,11 @@ export interface components {
             focus?: components["schemas"]["FocusIn"] | null;
             /** Max Steps */
             max_steps?: number | null;
+            /**
+             * Model
+             * @description Model to answer with, from GET /api/models/chat. Only on the service's shared key, and only one the administrator allowed (else 400 model_not_allowed); null means the default model. Ignored on your own key.
+             */
+            model?: string | null;
         };
         /**
          * StepOut
@@ -9047,6 +9120,76 @@ export interface components {
              * @description Markdown source of the block.
              */
             text: string;
+        };
+        /**
+         * SharedModelIn
+         * @description Тело `POST /api/admin/shared-models`; у `PATCH` — любое подмножество.
+         */
+        SharedModelIn: {
+            /**
+             * Provider
+             * @description Provider preset name
+             */
+            provider: string;
+            /**
+             * Model
+             * @description Model name at the provider
+             */
+            model: string;
+            /**
+             * Label
+             * @description Name people see; empty is the model name
+             */
+            label?: string | null;
+            /**
+             * Input Per Mtok
+             * @description USD per million input tokens; null is the preset price
+             */
+            input_per_mtok?: number | null;
+            /**
+             * Cache Read Per Mtok
+             * @description USD per million cached input tokens; null is the preset price
+             */
+            cache_read_per_mtok?: number | null;
+            /**
+             * Output Per Mtok
+             * @description USD per million output tokens; null is the preset price
+             */
+            output_per_mtok?: number | null;
+            /**
+             * Enabled
+             * @description Offered to people; default true
+             */
+            enabled?: boolean | null;
+            /**
+             * Is Default
+             * @description Used when nothing is picked; clears the others of the provider
+             */
+            is_default?: boolean | null;
+        };
+        /**
+         * SharedModelPatchIn
+         * @description Тело `PATCH /api/admin/shared-models/{model_id}`: только присланное.
+         */
+        SharedModelPatchIn: {
+            /** Provider */
+            provider?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Input Per Mtok */
+            input_per_mtok?: number | null;
+            /** Cache Read Per Mtok */
+            cache_read_per_mtok?: number | null;
+            /** Output Per Mtok */
+            output_per_mtok?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Is Default */
+            is_default?: boolean | null;
+            /** Position */
+            position?: number | null;
         };
     };
     responses: never;
@@ -20126,6 +20269,172 @@ export interface operations {
             path: {
                 job_id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_list_shared_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_add_shared_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedModelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_delete_shared_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    admin_patch_shared_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedModelPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Any refusal: one shape, machine-readable code */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    list_chat_models: {
+        parameters: {
+            query?: {
+                /** @description Provider preset; default is yours */
+                provider?: string | null;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
