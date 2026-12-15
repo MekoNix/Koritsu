@@ -19,7 +19,9 @@ const HEADING: Record<number, string> = {
 export function ChatMarkdown({ text, className }: { text: string; className?: string }) {
   const blocks = splitMarkdown(text)
   return (
-    <div className={cn('flex min-w-0 flex-col gap-s2 break-words text-sm leading-relaxed', className)}>
+    <div
+      className={cn('flex min-w-0 flex-col gap-s2 break-words text-sm leading-relaxed', className)}
+    >
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'heading': {

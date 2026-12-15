@@ -174,7 +174,7 @@ INTERNAL_MESSAGE = "Internal server error"
     "diagram_failed",
     "draft_busy", "email_not_confirmed",
     "email_taken", "endpoint_required", "export_too_large",
-    "file_too_large", "forbidden", "http_error", "in_trash",
+    "file_too_large", "forbidden", "http_error", "image_too_large", "in_trash",
     "ink_no_keys", "ink_unreachable", "insufficient_scope", "internal_error",
     "invalid_credentials", "invalid_id", "invalid_key", "invalid_name",
     "invalid_nickname", "invalid_source", "invalid_token", "invalid_value",

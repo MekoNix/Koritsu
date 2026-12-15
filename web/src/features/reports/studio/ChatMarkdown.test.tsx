@@ -47,7 +47,9 @@ describe('splitMarkdown', () => {
 describe('ChatMarkdown', () => {
   it('рисует разметку элементами, а HTML показывает текстом', () => {
     const { container } = render(
-      <ChatMarkdown text={'Сделано: **готово** и `код`.\n\n- раз\n- два\n\n<img src=x onerror=alert(1)>'} />,
+      <ChatMarkdown
+        text={'Сделано: **готово** и `код`.\n\n- раз\n- два\n\n<img src=x onerror=alert(1)>'}
+      />,
     )
     expect(screen.getByText('готово').tagName).toBe('STRONG')
     expect(screen.getByText('код').tagName).toBe('CODE')
@@ -79,7 +81,14 @@ describe('фокус чата', () => {
 
   it('читает обе формы реплики', () => {
     expect(focusBlocks({ tag: 'a', text: 'x' })).toHaveLength(1)
-    expect(focusBlocks({ blocks: [{ tag: 'a', text: 'x' }, { tag: 'b', text: 'y' }] })).toHaveLength(2)
+    expect(
+      focusBlocks({
+        blocks: [
+          { tag: 'a', text: 'x' },
+          { tag: 'b', text: 'y' },
+        ],
+      }),
+    ).toHaveLength(2)
     expect(focusBlocks(null)).toEqual([])
   })
 })

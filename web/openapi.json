@@ -3,7 +3,7 @@
  "info": {
   "title": "Koritsu API",
   "description": "Two entrances, one set of handlers: `/api` for the site (cookie session) and `/api/v1` for external clients (bearer token). Only `/api/v1` is versioned and documented.",
-  "version": "2.0.0b6.0"
+  "version": "2.0.0b6.1"
  },
  "paths": {
   "/api/auth/register": {
@@ -24124,6 +24124,7 @@
   "handler_crashed",
   "handler_failed",
   "http_error",
+  "image_too_large",
   "in_trash",
   "ink_no_keys",
   "ink_unreachable",

@@ -8896,25 +8896,6 @@ export interface components {
                 } | null;
             };
         };
-        /** FocusBlockIn */
-        FocusBlockIn: {
-            /**
-             * Tag
-             * @description Tag key the block lives in.
-             */
-            tag: string;
-            /**
-             * Block
-             * @description Block id.
-             * @default
-             */
-            block: string;
-            /**
-             * Text
-             * @description Markdown source of the block.
-             */
-            text: string;
-        };
         /**
          * FocusIn
          * @description One block (`tag`, `block`, `text`) or several (`blocks`).
@@ -9047,6 +9028,25 @@ export interface components {
              * @description When they were read
              */
             at?: string | null;
+        };
+        /** FocusBlockIn */
+        FocusBlockIn: {
+            /**
+             * Tag
+             * @description Tag key the block lives in.
+             */
+            tag: string;
+            /**
+             * Block
+             * @description Block id.
+             * @default
+             */
+            block: string;
+            /**
+             * Text
+             * @description Markdown source of the block.
+             */
+            text: string;
         };
     };
     responses: never;
