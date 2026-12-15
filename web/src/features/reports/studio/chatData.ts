@@ -49,6 +49,9 @@ export type ChatMessage = {
   error: { code?: string; message?: string } | null
   decisions: Record<string, ProposalDecision>
   created_at: string | null
+  /** Модель, которой ответил агент (у реплики человека — запрошенная или
+   * пусто). Нет поля — служба старее выбора моделей. */
+  model?: string | null
 }
 
 type SendBlock = { tag: string; block: string; text: string }
@@ -80,6 +83,9 @@ export type SendBody = {
   endpoint: string
   /** Один блок (прежняя форма) или несколько: `{ blocks: [...] }`. */
   focus?: SendBlock | { blocks: SendBlock[] } | null
+  /** Модель общего ключа (`modelsApi`); пусто — умолчание. На своём ключе
+   * служба поле не читает, и его не шлют вовсе. */
+  model?: string | null
 }
 
 type FetchResult = { data?: unknown; error?: unknown; response: Response }
