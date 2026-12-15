@@ -33,6 +33,7 @@ chat — разговор с агентом об отчёте: `/api/projects/{i
     not_found       404  нет работы, отчёта или реплики
     forbidden       403  роли мало
     chat_busy       409  прошлый ход агента ещё идёт
+    model_not_allowed 400  модель не из разрешённых на общем ключе
     limit_exhausted, shared_budget_exhausted  402 — как у всякого задания
 """
 from __future__ import annotations
@@ -100,6 +101,13 @@ class MessageIn(BaseModel):
     focus: FocusIn | None = Field(
         default=None, description="The block the person points at, if any.")
     max_steps: int | None = Field(default=None, ge=1, le=50)
+    model: str | None = Field(
+        default=None, max_length=128,
+        description=("Model to answer with, from GET /api/models/chat. Only "
+                     "on the service's shared key, and only one the "
+                     "administrator allowed (else 400 model_not_allowed); "
+                     "null means the default model. Ignored on your own "
+                     "key."))
 
 
 class DecisionsIn(BaseModel):
@@ -126,6 +134,7 @@ def _карточка(m: ReportChatMessage) -> dict:
             "focus": m.focus, "job_id": m.job_id, "status": m.status,
             "result": m.result, "error": m.error,
             "decisions": m.decisions or {},
+            "model": m.model or None,
             "created_at": iso(m.created_at)}
 
 
@@ -149,6 +158,14 @@ def _свести(s, m: ReportChatMessage) -> bool:
     m.error = задание.error
     m.status = {JOB_DONE: DONE, JOB_CANCELLED: CANCELLED}.get(задание.status,
                                                               FAILED)
+    # Какой моделью ответили — из учёта расхода задания: строку заводит
+    # прогон, уже собравший endpoint (`runs/model.endpoint`), то есть там
+    # записана модель, которая действительно отвечала, а не запрошенная.
+    from ..runs.models import LlmUsage                      # noqa: PLC0415
+
+    модель = s.scalar(select(LlmUsage.model).where(LlmUsage.job_id == задание.id))
+    if модель:
+        m.model = str(модель)
     return True
 
 
@@ -208,6 +225,26 @@ def история(строки: list) -> list[dict]:
     return list(reversed(оставить))
 
 
+def _выбранная_модель(s, settings, user, тело: MessageIn) -> str | None:
+    """Модель из реплики — проверенная, или `None` («по умолчанию»).
+
+    Выбор есть только на общем ключе: на своём модель выбрана в настройках, и
+    поле молча не действует. На общем — только из разрешённых владельцем
+    (`400 model_not_allowed`); при старте прогона проверка повторяется.
+    """
+    if not (тело.model or "").strip():
+        return None
+    from ..keys import service as ключи                     # noqa: PLC0415
+    from ..keys import shared_models as выбор               # noqa: PLC0415
+
+    поставщик = (тело.endpoint or "").strip().lower()
+    if поставщик not in ключи.model_providers():
+        return None                 # откажет постановка: `unknown_provider`
+    if ключи.source_of(settings, s, user.id, поставщик) != ключи.ОБЩИЙ:
+        return None
+    return выбор.проверить_выбор(s, поставщик, тело.model, where="body.model")
+
+
 @router.get("", operation_id="list_report_chat",
             summary="The person's chat with the agent about this report",
             description=("Messages of the caller's own chat thread for this "
@@ -228,9 +265,11 @@ def список(project_id: str, run_id: str, s: SessionDep,
                  "propose mode with the earlier turns of the chat, the "
                  "current tag values and the focused block. Answers with "
                  "both messages and the job card; follow the job's events "
-                 "stream for steps. Editor role. 400 message_empty, "
-                 "400 task_too_long, 402 limit_exhausted, 404 not_found, "
-                 "409 chat_busy."))
+                 "stream for steps. `model` picks one of the models "
+                 "allowed on the shared key (GET /api/models/chat). Editor "
+                 "role. 400 message_empty, 400 task_too_long, "
+                 "400 model_not_allowed, 402 limit_exhausted, "
+                 "404 not_found, 409 chat_busy."))
 def отправить(project_id: str, run_id: str, тело: MessageIn, request: Request,
               s: SessionDep, user: CurrentUser) -> dict:
     p = доступный(s, user, project_id, EDITOR)
@@ -252,6 +291,8 @@ def отправить(project_id: str, run_id: str, тело: MessageIn, reques
     # (`_фокус`), — с тем же потолком на все блоки вместе.
     фокус = (_фокус({"focus": тело.focus.model_dump(exclude_none=True)})
              if тело.focus else None)
+    settings = request.app.state.settings
+    модель = _выбранная_модель(s, settings, user, тело)
     payload = {"endpoint": тело.endpoint.strip(), "task": текст,
                "report": запись.id, "propose": True, "overwrite": False,
                "history": история(строки),
@@ -260,12 +301,14 @@ def отправить(project_id: str, run_id: str, тело: MessageIn, reques
         payload["focus"] = фокус
     if тело.max_steps:
         payload["max_steps"] = int(тело.max_steps)
+    if модель:
+        payload["model"] = модель
     задание = jobs.enqueue(s, user, AGENT, payload, project_id=p.id,
-                           settings=request.app.state.settings)
+                           settings=settings)
 
     вопрос = ReportChatMessage(project_id=p.id, report_id=запись.id,
                                user_id=user.id, role=USER, text=текст,
-                               focus=фокус, status=DONE)
+                               focus=фокус, status=DONE, model=модель)
     s.add(вопрос)
     s.flush()
     ответ = ReportChatMessage(project_id=p.id, report_id=запись.id,

@@ -69,6 +69,8 @@ ADMIN_FILE_DELETED = "admin_file_deleted"
 ADMIN_FILES_ARCHIVED = "admin_files_archived"
 # Владелец остановил чужое задание из админки.
 ADMIN_JOB_CANCELLED = "admin_job_cancelled"
+# Список моделей общего ключа: завели, поправили, убрали (`shared_models`).
+ADMIN_SHARED_MODEL_CHANGED = "admin_shared_model_changed"
 
 
 class SecurityEvent(Base):
@@ -105,4 +107,5 @@ __all__ = ["SecurityEvent", "IP_LEN", "KIND_LEN", "LOGIN_FAILED",
            "RATE_LIMITED", "CSRF_FAILED", "TOKEN_REVOKED", "SHARED_KEY_SET",
            "SHARED_KEY_REVOKED", "USER_DELETED_BY_ADMIN",
            "SESSIONS_REVOKED_BY_ADMIN", "ADMIN_FILE_DOWNLOADED",
-           "ADMIN_FILE_DELETED", "ADMIN_FILES_ARCHIVED"]
+           "ADMIN_FILE_DELETED", "ADMIN_FILES_ARCHIVED",
+           "ADMIN_SHARED_MODEL_CHANGED"]

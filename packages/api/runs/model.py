@@ -80,6 +80,7 @@ import llm
 
 from ..errors import ApiError
 from ..keys import service as keys
+from ..keys import shared_models as выбор
 from ..settings import Settings
 from . import spend
 
@@ -113,7 +114,8 @@ def проверить_пресет(имя: str, *, where: str = "body.payload.e
 
 
 @contextlib.contextmanager
-def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endpoint"):
+def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endpoint",
+             модель: str | None = None):
     """Endpoint с ключом этого человека на время задания. → `(id, источник)`.
 
         with endpoint(ctx, "deepseek") as (ep, откуда):
@@ -128,6 +130,12 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
     Отказ `no_key` — `402`, а не `400`: запрос правильный, платить нечем. Он
     приходит **до** первого обращения к модели, потому что после — это уже
     потраченные деньги.
+
+    `модель` — выбор человека из чата студии (`payload.model`). Действует
+    только на общем ключе и только если владелец её разрешил — проверка
+    повторная, после постановки (`keys.shared_models.проверить_выбор`): между
+    ними задание лежало в очереди, и модель могли выключить. Свой ключ выбор
+    из чата не трогает: там модель выбирается в настройках.
     """
     пресет = проверить_пресет(имя_пресета, where=where)
     settings: Settings = ctx.settings
@@ -138,7 +146,16 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
         # одного источника и слово другого, если между ними отозвали общий.
         ключ, источник = keys.resolve_key_source(settings, s, ctx.job.user_id,
                                                  пресет)
-        модель = keys.model_for(s, ctx.job.user_id, пресет, источник)
+        if модель and источник == keys.ОБЩИЙ:
+            модель = выбор.проверить_выбор(s, пресет, модель,
+                                           where="body.payload.model")
+        else:
+            модель = keys.model_for(s, ctx.job.user_id, пресет, источник)
+        # Строка админки этой модели — ради цены (`shared_models.цены`).
+        строка_цены = выбор.строка_модели(
+            s, пресет, модель or выбор.модель_пресета(пресет))
+        if строка_цены is not None:
+            s.expunge(строка_цены)
     if not ключ:
         raise ApiError(
             NO_KEY,
@@ -168,12 +185,10 @@ def endpoint(ctx, имя_пресета: str, *, where: str = "body.payload.endp
     spec = llm.presets.make(пресет, **правки)
     # Цена из `.env` (`KORITSU_LLM_PRICE_<ПРЕСЕТ>`) сильнее цены пресета: ею
     # владелец чинит учёт, когда поставщик сменил прайс или пресет цены модели
-    # не знает. Плоская — без часов пик.
-    цена = settings.llm_price(пресет)
-    if цена:
-        вход, кэш, выход = (float(x) for x in цена)
-        spec.prices = llm.Prices(input_per_mtok=вход, cache_read_per_mtok=кэш,
-                                 output_per_mtok=выход)
+    # не знает. Плоская — без часов пик. Цена строки модели в админке
+    # (`shared_models`) сильнее обеих, по полю: пустое поле — как было.
+    spec.prices = выбор.цены(settings, пресет, spec.model, spec.prices,
+                             строка=строка_цены)
     # Свой идентификатор — по заданию: реестр `llm` один на процесс, а в режиме
     # `inline` (тесты, консоль) в одном процессе проходят несколько заданий, и
     # общее имя означало бы, что второе задание работает ключом первого.

@@ -193,10 +193,14 @@ class Прогон:
     """
 
     def __init__(self, ctx, *, имя_пресета: str | None = None,
-                 where: str = "body.payload.endpoint"):
+                 where: str = "body.payload.endpoint",
+                 модель: str | None = None):
         self.ctx = ctx
         self._имя = имя_пресета if имя_пресета is not None else _пресет_из(ctx)
         self._where = where
+        # Модель, выбранная человеком в чате студии; `None` — по умолчанию.
+        # Действует только на общем ключе (`runs/model.endpoint`).
+        self._модель = модель
         self._вход = None
         self.ep: str = ""
         # Чей ключ платит: `own` или `shared` (`keys.resolve_key_source`).
@@ -230,7 +234,8 @@ class Прогон:
             raise ЛимитКончился(0)
 
         self.project = self.ctx.project
-        self._вход = model.endpoint(self.ctx, self._имя, where=self._where)
+        self._вход = model.endpoint(self.ctx, self._имя, where=self._where,
+                                    модель=self._модель)
         self.ep, self.источник = self._вход.__enter__()
         # Тем же словом — на контекст задания. Результат обработчика несёт его
         # полем `key_source`, но результат есть только у дошедших до конца, а

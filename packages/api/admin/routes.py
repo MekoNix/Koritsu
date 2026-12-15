@@ -15,6 +15,10 @@ routes — админка службы: `/api/admin`.
     PUT    /api/admin/shared-keys/{provider}          200  завести, сменить ключ или модель
     DELETE /api/admin/shared-keys/{provider}          204  отозвать
     GET    /api/admin/shared-keys/{provider}/models   200  модели по общему ключу
+    GET    /api/admin/shared-models                   200  модели общего ключа и известные модели
+    POST   /api/admin/shared-models                   201  разрешить модель (409 model_exists)
+    PATCH  /api/admin/shared-models/{model_id}        200  подпись, цены, включена, умолчание
+    DELETE /api/admin/shared-models/{model_id}        204  убрать модель из списка
     GET    /api/admin/shared-budget                   200  потолок по умолчанию и расход за месяц
     PUT    /api/admin/shared-budget                   200  поставить потолок по умолчанию
     GET    /api/admin/users/{user_id}/llm-usage       200  расход человека по месяцам и заданиям
@@ -501,6 +505,128 @@ def модели_общего(provider: str, request: Request, s: SessionDep,
 
     return catalog.shared_models(request.app.state.settings, s, provider,
                                  refresh=refresh)
+
+
+# ── модели общего ключа ──────────────────────────────────────────────────────
+#
+# Какие модели общего ключа можно выбрать в чате студии, какая по умолчанию и
+# почём (`keys/shared_models.py`). Пустой список — всё как раньше: модель
+# самого общего ключа. Каждая правка — событие безопасности
+# `admin_shared_model_changed`: список решает, за что служба платит.
+
+class SharedModelIn(BaseModel):
+    """Тело `POST /api/admin/shared-models`; у `PATCH` — любое подмножество."""
+
+    provider: str = Field(max_length=64, description="Provider preset name")
+    model: str = Field(min_length=1, max_length=128,
+                       description="Model name at the provider")
+    label: str | None = Field(default=None, max_length=128,
+                              description="Name people see; empty is the model name")
+    input_per_mtok: float | None = Field(
+        default=None, ge=0, description="USD per million input tokens; null is the preset price")
+    cache_read_per_mtok: float | None = Field(
+        default=None, ge=0, description="USD per million cached input tokens; null is the preset price")
+    output_per_mtok: float | None = Field(
+        default=None, ge=0, description="USD per million output tokens; null is the preset price")
+    enabled: bool | None = Field(default=None, description="Offered to people; default true")
+    is_default: bool | None = Field(
+        default=None, description="Used when nothing is picked; clears the others of the provider")
+
+
+class SharedModelPatchIn(BaseModel):
+    """Тело `PATCH /api/admin/shared-models/{model_id}`: только присланное."""
+
+    provider: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, min_length=1, max_length=128)
+    label: str | None = Field(default=None, max_length=128)
+    input_per_mtok: float | None = Field(default=None, ge=0)
+    cache_read_per_mtok: float | None = Field(default=None, ge=0)
+    output_per_mtok: float | None = Field(default=None, ge=0)
+    enabled: bool | None = None
+    is_default: bool | None = None
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+def _событие_модели(request, user, действие: str, строка) -> None:
+    """Событие безопасности про список моделей: что сделали и с какой."""
+    from .models import ADMIN_SHARED_MODEL_CHANGED
+
+    _в_оба(request, ADMIN_SHARED_MODEL_CHANGED, user=user.id, action=действие,
+           provider=строка.provider, model=строка.model,
+           enabled=bool(строка.enabled), is_default=bool(строка.is_default))
+
+
+@router.get("/shared-models", operation_id="admin_list_shared_models",
+            summary="Models allowed on the shared keys",
+            description=(
+                "The models people may pick in the report studio chat on "
+                "the service's shared key, with label, prices (null means "
+                "the preset price; `effective_prices` is what a run is "
+                "charged), enabled flag and default. `known` lists the "
+                "models the presets know, with their prices, as "
+                "suggestions. No rows for a provider means the shared "
+                "key's own model only. 403 forbidden."))
+def модели_общих(request: Request, s: SessionDep) -> dict:
+    from ..keys import shared_models as выбор
+
+    settings = request.app.state.settings
+    return {"items": [выбор.карточка(settings, r) for r in выбор.строки(s)],
+            "known": выбор.известные()}
+
+
+@router.post("/shared-models", status_code=201,
+             operation_id="admin_add_shared_model",
+             summary="Allow a model on the shared key",
+             description=(
+                 "Adds a model to the list people pick from. `is_default` "
+                 "true clears the default of the other models of that "
+                 "provider. Written to the security log. "
+                 "400 unknown_provider, 409 model_exists, 403 forbidden."))
+def завести_модель(тело: SharedModelIn, request: Request, s: SessionDep,
+                   user: CurrentUser) -> dict:
+    from ..keys import shared_models as выбор
+
+    строка = выбор.завести(s, тело.model_dump())
+    _событие_модели(request, user, "added", строка)
+    return выбор.карточка(request.app.state.settings, строка)
+
+
+@router.patch("/shared-models/{model_id}",
+              operation_id="admin_patch_shared_model",
+              summary="Change a model on the shared key",
+              description=(
+                  "Changes only the fields sent. A price sent as null goes "
+                  "back to the preset price. `is_default` true clears the "
+                  "default of the other models of that provider. Written to "
+                  "the security log. 400 unknown_provider, "
+                  "409 model_exists, 404 not_found, 403 forbidden."))
+def поправить_модель(model_id: str, тело: SharedModelPatchIn,
+                     request: Request, s: SessionDep,
+                     user: CurrentUser) -> dict:
+    from ..keys import shared_models as выбор
+
+    строка = выбор.найти(s, model_id)
+    выбор.поправить(s, строка, тело.model_dump(exclude_unset=True))
+    _событие_модели(request, user, "changed", строка)
+    return выбор.карточка(request.app.state.settings, строка)
+
+
+@router.delete("/shared-models/{model_id}", status_code=204,
+               operation_id="admin_delete_shared_model",
+               summary="Remove a model from the shared key list",
+               description=(
+                   "Removes the model from the list. Jobs already queued "
+                   "with it are refused at start with model_not_allowed. "
+                   "Written to the security log. 404 not_found, "
+                   "403 forbidden."))
+def убрать_модель(model_id: str, request: Request, s: SessionDep,
+                  user: CurrentUser) -> Response:
+    from ..keys import shared_models as выбор
+
+    строка = выбор.найти(s, model_id)
+    _событие_модели(request, user, "deleted", строка)
+    выбор.удалить(s, строка)
+    return Response(status_code=204)
 
 
 # ── потолок общего ключа и расход поставщика ─────────────────────────────────

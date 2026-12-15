@@ -371,16 +371,20 @@ def model_of(s: Session, user_id: str, provider: str) -> str:
 def model_for(s: Session, user_id: str, provider: str, source: str) -> str:
     """Какой моделью пойдёт прогон при этом источнике ключа. Пусто — пресет.
 
-    Свой ключ — модель, выбранная человеком; общий — модель общего ключа,
-    выбранная владельцем. Выбор человека к общему ключу не применяется: модель —
+    Свой ключ — модель, выбранная человеком; общий — модель по умолчанию из
+    списка, заведённого владельцем (`shared_models.default_model`), а без
+    списка — модель общего ключа. Выбор человека к общему ключу не применяется: модель —
     свойство ключа, и цена прогона на общем ключе — забота того, кто за него
     платит.
     """
     if source == СВОЙ:
         return model_of(s, user_id, provider)
     if source == ОБЩИЙ:
-        строка = shared_row(s, provider)
-        return (строка.model or "") if строка is not None else ""
+        # Модель по умолчанию из списка админки (`shared_models`); списка
+        # нет — модель самого общего ключа, как до его появления.
+        from .shared_models import default_model           # noqa: PLC0415
+
+        return default_model(s, provider)
     return ""
 
 

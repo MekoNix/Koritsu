@@ -91,7 +91,11 @@ def прогнать_агента(ctx) -> dict:
                          "note": str(ход.get("note") or "")[:300]})
         прогон.ход({**ход, "stage": "agent"})
 
-    with Прогон(ctx) as прогон:
+    # Выбор модели — только из чата студии: остальные прогоны идут моделью
+    # по умолчанию (решение владельца). Проверяется при старте прогона.
+    выбранная = (str(payload.get("model") or "").strip() or None
+                 if payload.get("chat") else None)
+    with Прогон(ctx, модель=выбранная) as прогон:
         ctx.progress(0, int(шагов or 0), note="agent")
         if ctx.cancelled():
             return отменено(ctx, "agent")

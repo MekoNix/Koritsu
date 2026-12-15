@@ -20,6 +20,7 @@ from ..db import Row
 from ..ids import ID_LEN
 
 ROLE_MAX = 16
+MODEL_MAX = 128
 STATUS_MAX = 16
 
 USER = "user"
@@ -53,6 +54,10 @@ class ReportChatMessage(Row):
     error: Mapped[dict | None] = mapped_column(JSON, default=None)
     # Решения человека о правках: ключ тега → {"state", "previous", "version"}.
     decisions: Mapped[dict | None] = mapped_column(JSON, default=None)
+    # Модель: у реплики агента — та, что действительно ответила (из учёта
+    # расхода задания, `llm_usage.model`); у реплики человека — выбранная им
+    # в чате или пусто («как по умолчанию»).
+    model: Mapped[str | None] = mapped_column(String(MODEL_MAX), default=None)
 
     __table_args__ = (
         Index("ix_report_chat_thread", "report_id", "user_id", "created_at"),

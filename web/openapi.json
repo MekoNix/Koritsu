@@ -17080,7 +17080,7 @@
      "projects"
     ],
     "summary": "Ask the agent something about this report",
-    "description": "Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. Editor role. 400 message_empty, 400 task_too_long, 402 limit_exhausted, 404 not_found, 409 chat_busy.",
+    "description": "Stores the person's message and starts an `agent` job in propose mode with the earlier turns of the chat, the current tag values and the focused block. Answers with both messages and the job card; follow the job's events stream for steps. `model` picks one of the models allowed on the shared key (GET /api/models/chat). Editor role. 400 message_empty, 400 task_too_long, 400 model_not_allowed, 402 limit_exhausted, 404 not_found, 409 chat_busy.",
     "operationId": "send_report_chat_message",
     "parameters": [
      {
@@ -17591,6 +17591,226 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Admin Cancel Job"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/shared-models": {
+   "get": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Models allowed on the shared keys",
+    "description": "The models people may pick in the report studio chat on the service's shared key, with label, prices (null means the preset price; `effective_prices` is what a run is charged), enabled flag and default. `known` lists the models the presets know, with their prices, as suggestions. No rows for a provider means the shared key's own model only. 403 forbidden.",
+    "operationId": "admin_list_shared_models",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Admin List Shared Models"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Allow a model on the shared key",
+    "description": "Adds a model to the list people pick from. `is_default` true clears the default of the other models of that provider. Written to the security log. 400 unknown_provider, 409 model_exists, 403 forbidden.",
+    "operationId": "admin_add_shared_model",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharedModelIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Admin Add Shared Model"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/shared-models/{model_id}": {
+   "patch": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Change a model on the shared key",
+    "description": "Changes only the fields sent. A price sent as null goes back to the preset price. `is_default` true clears the default of the other models of that provider. Written to the security log. 400 unknown_provider, 409 model_exists, 404 not_found, 403 forbidden.",
+    "operationId": "admin_patch_shared_model",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharedModelPatchIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Admin Patch Shared Model"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Remove a model from the shared key list",
+    "description": "Removes the model from the list. Jobs already queued with it are refused at start with model_not_allowed. Written to the security log. 404 not_found, 403 forbidden.",
+    "operationId": "admin_delete_shared_model",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "description": "Any refusal: one shape, machine-readable code",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/chat": {
+   "get": {
+    "tags": [
+     "keys"
+    ],
+    "summary": "Models you can pick in the report studio chat",
+    "description": "`source` says whose key pays for `provider`: `own`, `shared` (the service's key) or `none`. On the shared key `items` are the models the administrator allowed and `default` is the one used when none is picked; on your own key `items` is empty and `own_model` is the model chosen in settings. Neither keys nor prices are returned. `provider` defaults to your default provider. 400 unknown_provider.",
+    "operationId": "list_chat_models",
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 64
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Provider preset; default is yours",
+       "title": "Provider"
+      },
+      "description": "Provider preset; default is yours"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response List Chat Models"
         }
        }
       }
@@ -23934,6 +24154,19 @@
        }
       ],
       "title": "Max Steps"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 128
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "Model to answer with, from GET /api/models/chat. Only on the service's shared key, and only one the administrator allowed (else 400 model_not_allowed); null means the default model. Ignored on your own key."
      }
     },
     "type": "object",
@@ -24086,6 +24319,221 @@
      "text"
     ],
     "title": "FocusBlockIn"
+   },
+   "SharedModelIn": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Provider",
+      "description": "Provider preset name"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Model",
+      "description": "Model name at the provider"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 128
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label",
+      "description": "Name people see; empty is the model name"
+     },
+     "input_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Per Mtok",
+      "description": "USD per million input tokens; null is the preset price"
+     },
+     "cache_read_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Read Per Mtok",
+      "description": "USD per million cached input tokens; null is the preset price"
+     },
+     "output_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Per Mtok",
+      "description": "USD per million output tokens; null is the preset price"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled",
+      "description": "Offered to people; default true"
+     },
+     "is_default": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is Default",
+      "description": "Used when nothing is picked; clears the others of the provider"
+     }
+    },
+    "type": "object",
+    "required": [
+     "provider",
+     "model"
+    ],
+    "title": "SharedModelIn",
+    "description": "Тело `POST /api/admin/shared-models`; у `PATCH` — любое подмножество."
+   },
+   "SharedModelPatchIn": {
+    "properties": {
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 128,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 128
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "input_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Per Mtok"
+     },
+     "cache_read_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Read Per Mtok"
+     },
+     "output_per_mtok": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Per Mtok"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "is_default": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is Default"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10000.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "type": "object",
+    "title": "SharedModelPatchIn",
+    "description": "Тело `PATCH /api/admin/shared-models/{model_id}`: только присланное."
    }
   }
  },
@@ -24144,6 +24592,8 @@
   "limit_exhausted",
   "method_not_allowed",
   "model_auth",
+  "model_exists",
+  "model_not_allowed",
   "model_not_found",
   "model_rate_limit",
   "model_unreachable",

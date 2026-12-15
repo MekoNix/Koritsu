@@ -136,6 +136,12 @@ def _обогатить(s: Session, задания: list) -> list[dict]:
             "attempt": int(j.attempt or 0),
             "worker_id": j.worker_id,
             "heartbeat_at": _iso(j.heartbeat_at),
+            # Модель, которой шёл прогон (учёт расхода); без учёта — та, что
+            # выбрали в чате студии, иначе пусто.
+            "model": ((у.model if у is not None else None)
+                      or (str((j.payload or {}).get("model") or "")
+                          if isinstance(j.payload, dict) else "")
+                      or None),
             "usage": None if у is None else {
                 "provider": у.provider, "model": у.model,
                 "key_source": у.key_source, "calls": int(у.calls or 0),
