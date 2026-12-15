@@ -55,6 +55,7 @@ import {
 import { useAdminPlans, usePatchAdminUser, useSharedBudget, useUserLlmUsage } from './api'
 import { userStatus } from './table'
 import type { AdminUser, UserPatch } from './types'
+import { FRAME, NUM, TABLE, TD_COMPACT as TD, TH } from './tableStyles'
 
 /** Пустая строка — «нет значения», а не ноль: ноль был бы настоящим лимитом. */
 const optionalNumber = z
@@ -331,10 +332,6 @@ export function UserDialog({ user, onClose }: { user: AdminUser | null; onClose:
   )
 }
 
-const TH =
-  'border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
-const TD = 'border-b border-line px-3 py-1.5 align-top'
-
 /**
  * Деньги у поставщика: этот месяц (общий ключ против потолка, свой ключ) и
  * история по месяцам и прогонам. Отдельным запросом, а не полем списка людей:
@@ -392,8 +389,8 @@ export function LlmSpendCard({ user }: { user: AdminUser }) {
           <p className="mt-s2 text-xs text-muted">{t('admin.card.historyEmpty')}</p>
         ) : (
           <div className="mt-s2 flex flex-col gap-s3">
-            <div className="overflow-x-auto rounded-md border border-line">
-              <table className="w-full border-separate border-spacing-0 text-xs">
+            <div className={FRAME}>
+              <table className={`${TABLE} text-xs`}>
                 <caption className="sr-only">{t('admin.card.historyMonths')}</caption>
                 <thead>
                   <tr>
@@ -407,11 +404,9 @@ export function LlmSpendCard({ user }: { user: AdminUser }) {
                   {(история.data?.months ?? []).map((м) => (
                     <tr key={м.month}>
                       <td className={`${TD} font-mono`}>{м.month}</td>
-                      <td className={`${TD} text-right font-mono`}>
-                        {formatUsd(м.shared.cost_usd)}
-                      </td>
-                      <td className={`${TD} text-right font-mono`}>{formatUsd(м.own.cost_usd)}</td>
-                      <td className={`${TD} text-right font-mono text-muted`}>
+                      <td className={`${TD} ${NUM}`}>{formatUsd(м.shared.cost_usd)}</td>
+                      <td className={`${TD} ${NUM}`}>{formatUsd(м.own.cost_usd)}</td>
+                      <td className={`${TD} ${NUM} text-muted`}>
                         {formatTokens(
                           м.shared.input_tokens +
                             м.shared.output_tokens +
@@ -425,8 +420,8 @@ export function LlmSpendCard({ user }: { user: AdminUser }) {
               </table>
             </div>
 
-            <div className="overflow-x-auto rounded-md border border-line">
-              <table className="w-full border-separate border-spacing-0 text-xs">
+            <div className={FRAME}>
+              <table className={`${TABLE} text-xs`}>
                 <caption className="sr-only">{t('admin.card.historyJobs')}</caption>
                 <thead>
                   <tr>
@@ -454,10 +449,10 @@ export function LlmSpendCard({ user }: { user: AdminUser }) {
                           <span className="ml-1 text-err">{t('admin.card.budgetStopped')}</span>
                         )}
                       </td>
-                      <td className={`${TD} whitespace-nowrap text-right font-mono text-muted`}>
+                      <td className={`${TD} ${NUM} text-muted`}>
                         {formatTokens(з.input_tokens)} / {formatTokens(з.output_tokens)}
                       </td>
-                      <td className={`${TD} text-right font-mono`}>{formatUsd(з.cost_usd)}</td>
+                      <td className={`${TD} ${NUM}`}>{formatUsd(з.cost_usd)}</td>
                     </tr>
                   ))}
                 </tbody>

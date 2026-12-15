@@ -2,6 +2,7 @@
  * jobs — то, как админка называет и раскрашивает задания. Без React: проверяется
  * в `jobs.test.ts`.
  */
+import { formatUsd } from '@/features/settings/format'
 import { t } from '@/i18n'
 
 import type { AdminJobRow, AdminJobStatus } from './types'
@@ -55,11 +56,25 @@ export function formatDuration(seconds: number | null | undefined): string {
   return m % 60 ? `${h} ч ${m % 60} мин` : `${h} ч`
 }
 
-/** Деньги поставщика: мелкие суммы — с четырьмя знаками, чтобы не было `$0.00`. */
+/**
+ * Деньги поставщика. Та же запись, что `formatUsd` во всей админке («$0,0012»,
+ * «$1,50»), только пустое — прочерк, а ровный ноль — «$0»: задание, не
+ * звавшее модель, не должно выглядеть как «$0,00» в столбце копеек.
+ */
 export function formatCost(usd: number | null | undefined): string {
-  if (usd === null || usd === undefined) return '—'
+  if (usd === null || usd === undefined || !Number.isFinite(usd)) return '—'
   if (usd === 0) return '$0'
-  return usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`
+  return formatUsd(usd)
+}
+
+/** Модель задания: новое поле службы, иначе — из расхода; не звало — `null`. */
+export function jobModel(job: Pick<AdminJobRow, 'model' | 'usage'>): string | null {
+  return job.model || job.usage?.model || null
+}
+
+/** Чей ключ платил: «общий ключ», «свой ключ»; незнакомое — как есть. */
+export function keySourceLabel(source: string): string {
+  return tOr(`adminJobs.keySource.${source}`, source || '—')
 }
 
 /** Кто: ник, иначе почта, иначе короткий id. */

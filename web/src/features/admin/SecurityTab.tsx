@@ -24,8 +24,7 @@ import { EVENTS_LIMIT, useSecurityEvents } from './api'
 import { CsvButton, SortHeader } from './parts'
 import { nextSort, sortRows, type SortState } from './table'
 import type { SecurityEvent } from './types'
-
-const TD = 'border-b border-line px-3 py-2 align-top'
+import { FRAME, TABLE, TD, TH } from './tableStyles'
 
 /** Столбцы, по которым сортируют. */
 type Col = 'at' | 'kind' | 'user' | 'ip'
@@ -135,8 +134,8 @@ export function SecurityTab() {
       )}
 
       {events.data && строки.length > 0 && (
-        <div className="max-h-[60vh] overflow-auto rounded-md border border-line">
-          <table className="w-full border-separate border-spacing-0 text-sm">
+        <div className={`${FRAME} max-h-[60vh] overflow-y-auto`}>
+          <table className={TABLE}>
             <thead>
               <tr>
                 <SortHeader col="at" state={sort} onSort={сортировать}>
@@ -151,10 +150,7 @@ export function SecurityTab() {
                 <SortHeader col="ip" state={sort} onSort={сортировать}>
                   {t('admin.security.col.ip')}
                 </SortHeader>
-                <th
-                  scope="col"
-                  className="sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted"
-                >
+                <th scope="col" className={`${TH} sticky top-0 z-[1]`}>
                   {t('admin.security.col.detail')}
                 </th>
               </tr>
@@ -174,7 +170,9 @@ export function SecurityTab() {
                       {event.user_id ? `${event.user_id.slice(0, 8)}…` : '—'}
                     </td>
                     <td className={`${TD} font-mono text-xs text-muted`}>{event.ip || '—'}</td>
-                    <td className={`${TD} font-mono text-xs text-muted`}>{detail || '—'}</td>
+                    <td className={`${TD} max-w-[420px] break-words font-mono text-xs text-muted`}>
+                      {detail || '—'}
+                    </td>
                   </tr>
                 )
               })}

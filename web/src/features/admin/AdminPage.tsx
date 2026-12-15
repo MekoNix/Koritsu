@@ -6,12 +6,16 @@
  * по прямому адресу, а право проверяет `RequireAdmin` в `routes.tsx` — и, что
  * важнее, сама служба: весь `/api/admin` закрыт зависимостью `require_admin`.
  *
- * Вкладок шесть, и первая — «Обзор» с графиками: администратор, открывший
+ * Вкладок семь, и первая — «Обзор» с графиками: администратор, открывший
  * админку, первым делом спрашивает «что происходит», а не «покажи всех по
  * алфавиту». Список людей после этого никуда не делся — он второй.
  *
  * «Общие ключи» стоят после «Планов»: это тоже настройка того, на чём люди
  * работают, а не наблюдение за машиной, как очередь и события безопасности.
+ * «Модели» — сразу за ними: какие модели общего ключа можно выбрать в чате.
+ *
+ * На узком экране полоса вкладок прокручивается вбок, а не переносится:
+ * перенесённая вторая строка вкладок читается как второй уровень меню.
  */
 import { NavLink, Outlet } from 'react-router-dom'
 
@@ -35,7 +39,10 @@ export function AdminPage() {
 
       {/* В отдельной сборке вкладки живут в сайдбаре. */}
       {!ADMIN_APP && (
-        <nav className="flex gap-s1 border-b border-line" aria-label={t('admin.title')}>
+        <nav
+          className="-mx-s1 flex gap-s1 overflow-x-auto border-b border-line px-s1"
+          aria-label={t('admin.title')}
+        >
           {TABS.map((tab) => (
             <NavLink
               key={tab.to}
@@ -45,7 +52,7 @@ export function AdminPage() {
               to={`${ADMIN_HOME.replace(/\/$/, '')}/${tab.to}`}
               className={({ isActive }) =>
                 cn(
-                  '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium no-underline',
+                  '-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium no-underline',
                   isActive
                     ? 'border-accent text-ink-strong'
                     : 'border-transparent text-muted hover:text-ink',

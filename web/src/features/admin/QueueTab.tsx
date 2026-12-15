@@ -11,14 +11,14 @@
  * каждом обновлении значило бы мигать ею каждые пять секунд.
  */
 import { useT } from '@/i18n'
+import { formatUnits } from '@/features/settings/format'
 import { Card, Chip, EmptyState, ErrorState, Row, SkeletonLines } from '@/ui'
 
 import { QUEUE_REFETCH_MS, useAdminQueue } from './api'
+import { StatTile } from './Chart'
+import { kindLabel } from './jobs'
 import { JobsPanel } from './JobsPanel'
-
-const TH =
-  'whitespace-nowrap border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
-const TD = 'border-b border-line px-3 py-2'
+import { FRAME, NUM, TABLE, TD, TH } from './tableStyles'
 
 export function QueueTab() {
   const t = useT()
@@ -37,28 +37,14 @@ export function QueueTab() {
         title={t('admin.queue.title')}
         desc={t('admin.queue.live', { n: Math.round(QUEUE_REFETCH_MS / 1000) })}
       >
-        <div className="flex flex-wrap gap-s6">
-          <div>
-            <div className="font-display text-2xl font-bold leading-none text-ink-strong">
-              {queued}
-            </div>
-            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
-              {t('admin.queue.queued')}
-            </div>
-          </div>
-          <div>
-            <div className="font-display text-2xl font-bold leading-none text-ink-strong">
-              {running}
-            </div>
-            <div className="mt-1 text-xs uppercase tracking-wide text-muted">
-              {t('admin.queue.running')}
-            </div>
-          </div>
+        <div className="grid grid-cols-2 gap-s3 sm:grid-cols-4">
+          <StatTile value={formatUnits(queued)} label={t('admin.queue.queued')} />
+          <StatTile value={formatUnits(running)} label={t('admin.queue.running')} />
+          <StatTile value={formatUnits(slots.per_machine)} label={t('admin.queue.slotsMachine')} />
+          <StatTile value={formatUnits(slots.per_user)} label={t('admin.queue.slotsUser')} />
         </div>
 
         <div className="flex flex-col">
-          <Row label={t('admin.queue.slotsMachine')}>{slots.per_machine}</Row>
-          <Row label={t('admin.queue.slotsUser')}>{slots.per_user}</Row>
           <Row label={t('admin.queue.lostAfter')}>
             {t('admin.queue.seconds', { n: lost_after_s })}
           </Row>
@@ -76,8 +62,8 @@ export function QueueTab() {
             text={t('admin.queue.emptyHint')}
           />
         ) : (
-          <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full border-separate border-spacing-0 text-sm">
+          <div className={FRAME}>
+            <table className={TABLE}>
               <thead>
                 <tr>
                   <th className={TH}>{t('admin.queue.kind')}</th>
@@ -88,12 +74,13 @@ export function QueueTab() {
               <tbody>
                 {kinds.map(([kind, counts]) => (
                   <tr key={kind} className="hover:bg-surface-2">
-                    <td className={`${TD} font-mono text-ink`}>{kind}</td>
-                    <td className={`${TD} text-right font-mono text-ink-strong`}>
-                      {counts.queued}
+                    <td className={TD}>
+                      <div className="font-medium text-ink-strong">{kindLabel(kind)}</div>
+                      <div className="font-mono text-xs text-muted">{kind}</div>
                     </td>
-                    <td className={`${TD} text-right font-mono text-ink-strong`}>
-                      {counts.running}
+                    <td className={`${TD} ${NUM} text-ink-strong`}>{formatUnits(counts.queued)}</td>
+                    <td className={`${TD} ${NUM} text-ink-strong`}>
+                      {formatUnits(counts.running)}
                     </td>
                   </tr>
                 ))}
@@ -105,10 +92,10 @@ export function QueueTab() {
 
       <Card title={t('admin.queue.workers')}>
         {workers.length === 0 ? (
-          <p className="text-sm text-muted">{t('admin.queue.noWorkers')}</p>
+          <EmptyState compact icon="clock" title={t('admin.queue.noWorkers')} />
         ) : (
-          <div className="overflow-x-auto rounded-md border border-line">
-            <table className="w-full border-separate border-spacing-0 text-sm">
+          <div className={FRAME}>
+            <table className={TABLE}>
               <thead>
                 <tr>
                   <th className={TH}>{t('admin.queue.worker')}</th>
@@ -129,7 +116,10 @@ export function QueueTab() {
                       <td className={`${TD} font-mono text-xs text-muted`}>
                         {worker.job_id.slice(0, 8)}…
                       </td>
-                      <td className={`${TD} font-mono text-ink`}>{worker.kind}</td>
+                      <td className={TD}>
+                        <div className="text-ink">{kindLabel(worker.kind)}</div>
+                        <div className="font-mono text-xs text-muted">{worker.kind}</div>
+                      </td>
                       <td className={TD}>
                         <Chip tone={lost ? 'err' : 'ok'}>
                           {age === null ? '—' : t('admin.queue.seconds', { n: age })}

@@ -368,6 +368,11 @@ export type AdminJobRow = {
   worker_id: string | null
   heartbeat_at: string | null
   usage: AdminJobUsage | null
+  /**
+   * Модель, на которой задание звало поставщика (из `llm_usage`). Поле новое:
+   * старая служба его не шлёт — тогда модель берётся из `usage`.
+   */
+  model?: string | null
 }
 
 export type AdminJobsPage = {

@@ -41,12 +41,9 @@ import { JobsPanel } from './JobsPanel'
 import { userStatus } from './table'
 import type { AdminFile, AdminUserDetail } from './types'
 import { LlmSpendCard, UserDialog } from './UserDialog'
+import { FRAME, NUM, TABLE, TD_COMPACT as TD, TH } from './tableStyles'
 
 const BASE = ADMIN_HOME.replace(/\/$/, '')
-
-const TH =
-  'border-b border-line bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted'
-const TD = 'border-b border-line px-3 py-1.5 align-top'
 
 const ТОН = { deleted: 'err', blocked: 'err', unconfirmed: 'warn', active: 'ok' } as const
 
@@ -63,7 +60,7 @@ export function UserPage() {
       <div className="flex flex-col gap-s3">
         <Link
           to={`${BASE}/users`}
-          className="inline-flex w-fit items-center gap-1 text-sm text-muted"
+          className="inline-flex w-fit items-center gap-1 text-sm text-muted no-underline hover:text-ink"
         >
           <Icon name="arrowLeft" size={16} />
           {t('admin.userPage.back')}
@@ -101,7 +98,7 @@ function UserView({ data, onChanged }: { data: AdminUserDetail; onChanged: () =>
     <div className="flex flex-col gap-s4">
       <Link
         to={`${BASE}/users`}
-        className="inline-flex w-fit items-center gap-1 text-sm text-muted"
+        className="inline-flex w-fit items-center gap-1 text-sm text-muted no-underline hover:text-ink"
       >
         <Icon name="arrowLeft" size={16} />
         {t('admin.userPage.back')}
@@ -111,7 +108,9 @@ function UserView({ data, onChanged }: { data: AdminUserDetail; onChanged: () =>
         <div className="flex flex-wrap items-center gap-s3">
           <Avatar id={user.id} size={52} label={user.email} />
           <div className="min-w-0">
-            <div className="break-all text-lg font-semibold text-ink-strong">{user.nickname}</div>
+            <div className="break-all font-display text-lg font-semibold text-ink-strong">
+              {user.nickname}
+            </div>
             <div className="break-all text-sm text-muted">{user.email}</div>
             <div className="break-all font-mono text-xs text-muted">{user.id}</div>
           </div>
@@ -342,17 +341,26 @@ function UserView({ data, onChanged }: { data: AdminUserDetail; onChanged: () =>
 
 function Empty() {
   const t = useT()
-  return <p className="text-sm text-muted">{t('admin.userPage.none')}</p>
+  return <EmptyState compact icon="inbox" title={t('admin.userPage.none')} />
 }
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
+/** Таблица карточки. `right` — номера столбцов с числами: шапка встаёт над ними. */
+function Table({
+  head,
+  right = [],
+  children,
+}: {
+  head: string[]
+  right?: readonly number[]
+  children: ReactNode
+}) {
   return (
-    <div className="overflow-x-auto rounded-md border border-line">
-      <table className="w-full border-separate border-spacing-0 text-sm">
+    <div className={FRAME}>
+      <table className={TABLE}>
         <thead>
           <tr>
-            {head.map((h) => (
-              <th key={h} className={TH}>
+            {head.map((h, i) => (
+              <th key={`${i}-${h}`} className={right.includes(i) ? `${TH} text-right` : TH}>
                 {h}
               </th>
             ))}
@@ -489,6 +497,7 @@ function FilesCard({ userId, disabled }: { userId: string; disabled: boolean }) 
             t('admin.files.col.modified'),
             '',
           ]}
+          right={[3]}
         >
           {rows.map((f, i) => (
             <Fragment key={f.path}>
@@ -518,9 +527,7 @@ function FilesCard({ userId, disabled }: { userId: string; disabled: boolean }) 
                   <Chip tone={f.kind === 'internal' ? 'muted' : 'info'}>{вид_файла(t, f)}</Chip>
                 </td>
                 <td className={TD}>{f.project_name ?? '—'}</td>
-                <td className={`${TD} whitespace-nowrap font-mono text-xs`}>
-                  {formatBytes(f.size)}
-                </td>
+                <td className={`${TD} ${NUM} text-xs`}>{formatBytes(f.size)}</td>
                 <td className={`${TD} whitespace-nowrap`}>{formatMoment(f.modified_at)}</td>
                 <td className={`${TD} whitespace-nowrap text-right`}>
                   <Button asChild variant="ghost" size="sm" iconOnly>

@@ -25,9 +25,11 @@
  * потолок — в карточке человека.
  */
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { errorText } from '@/api'
 import { useT } from '@/i18n'
+import { ADMIN_HOME } from '@/lib/adminApp'
 import {
   Button,
   Card,
@@ -266,7 +268,13 @@ function SharedKeyRow({
           <p className="text-xs text-muted">
             {модели.data?.source === 'preset'
               ? t(`settings.providers.note.${модели.data.note || 'error'}`)
-              : t('admin.sharedKeys.modelHint', { n: список.length })}
+              : t('admin.sharedKeys.modelHint', { n: список.length })}{' '}
+            <Link
+              to={`${ADMIN_HOME.replace(/\/$/, '')}/models`}
+              className="text-accent no-underline hover:underline"
+            >
+              {t('admin.sharedKeys.modelsLink')}
+            </Link>
           </p>
         </div>
       )}
